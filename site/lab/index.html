@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>(function(){try{var t=localStorage.getItem('fq-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();</script>
+<title>HQ Lab · Live quantization sandbox</title>
+<meta name="description" content="A real-time, in-browser Hazard-Quantization sandbox: pick an example earthquake and a clustering algorithm and watch the quanta and exceedance map form live.">
+<meta name="theme-color" content="#0b0f17">
+<meta property="og:title" content="HQ Lab · Live quantization sandbox">
+<meta property="og:description" content="Pick an example earthquake and clustering engine; watch FQ-IDCVT converge in real time.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ff7a3d'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="/"><span class="dot"></span><span>Hazard Quantization<br><small>FQ-IDCVT benchmark</small></span></a>
+    <nav class="links">
+      <a href="/">Overview</a>
+      <a href="/algorithms/">Algorithms</a>
+      <a href="/seismic/">Seismic application</a>
+      <a href="/lab/" class="active">Lab</a>
+      <a href="https://github.com/noyo12394/Functional_Quantization_of_infinitedimensional_vernoi_tasslelations-">Code ↗</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero" style="padding:72px 0 40px">
+  <div class="container">
+    <div class="eyebrow">Interactive · runs entirely in your browser</div>
+    <h1 class="title" style="font-size:clamp(1.8rem,4.4vw,2.8rem)">The Hazard-Quantization <span class="grad">Lab</span></h1>
+    <p class="lede">Pick an example earthquake and a clustering engine, then watch FQ-IDCVT build a small set of weighted
+      representative maps <b>in real time</b> — the Lloyd loop iterating, the quanta forming, and the reconstructed
+      exceedance map converging on the Monte-Carlo truth. Everything below is simulated live in JavaScript; nothing
+      is precomputed.</p>
+  </div>
+</section>
+
+<section class="block" id="lab" style="padding-top:32px">
+  <div class="container">
+    <div class="lab-grid">
+
+      <!-- ---------- control panel ---------- -->
+      <aside class="lab-panel">
+        <h3>Controls</h3>
+        <label class="field">
+          <span>Example earthquake</span>
+          <select id="lab-scenario"></select>
+        </label>
+        <label class="field">
+          <span>Clustering engine</span>
+          <select id="lab-algo"></select>
+        </label>
+        <label class="field">
+          <span>Quanta <b id="lab-N-val">12</b></span>
+          <input type="range" id="lab-N" min="4" max="24" step="1" value="12">
+        </label>
+        <label class="field">
+          <span>Realizations N<sub>sim</sub> <b id="lab-Nsim-val">600</b></span>
+          <input type="range" id="lab-Nsim" min="200" max="1200" step="100" value="600">
+        </label>
+        <label class="field">
+          <span>Exceedance threshold <b id="lab-thr-val">0.30 g</b></span>
+          <input type="range" id="lab-thr" min="0.1" max="0.8" step="0.05" value="0.3">
+        </label>
+        <div class="lab-buttons">
+          <button class="btn primary" id="lab-animate">▶ Animate</button>
+          <button class="btn" id="lab-run">⚡ Run instant</button>
+        </div>
+        <button class="btn" id="lab-runall" style="width:100%;justify-content:center;margin-bottom:12px">🏁 Run all 13 engines</button>
+        <p class="lab-hint">Changing the engine re-runs on the <b>same</b> generated data — so any difference you see is
+          the algorithm, not the dice. Status: <b id="lab-status">booting…</b></p>
+        <p class="lab-hint" style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">
+          ⓘ Times here reflect this <b>in-browser JS</b> on your device, so they don't match the paper's optimized
+          ranking — see the <a href="/algorithms/">Algorithms</a> page for that. What's faithful here is each
+          engine's <b>iterations, distortion and quanta</b> on identical data.</p>
+      </aside>
+
+      <!-- ---------- main stage ---------- -->
+      <div class="lab-stage">
+        <div class="lab-maps">
+          <figure class="lab-map">
+            <canvas id="lab-map-ref" width="420" height="360"></canvas>
+            <figcaption>Monte-Carlo reference · P[S<sub>a</sub> &gt; thr] over all realizations</figcaption>
+          </figure>
+          <figure class="lab-map">
+            <canvas id="lab-map-hq" width="420" height="360"></canvas>
+            <figcaption>FQ-IDCVT reconstruction · weighted quanta</figcaption>
+          </figure>
+        </div>
+        <div class="lab-colorbar"><span>0</span><div class="cbar"></div><span>1 · exceedance prob.</span></div>
+
+        <div class="lab-metrics">
+          <div class="met"><div class="mv" id="m-iter">0</div><div class="ml">iterations</div></div>
+          <div class="met"><div class="mv" id="m-sse">—</div><div class="ml">distortion (SSE)</div></div>
+          <div class="met"><div class="mv" id="m-time">—</div><div class="ml">cluster time</div></div>
+          <div class="met"><div class="mv" id="m-err">—</div><div class="ml">max exc. error</div></div>
+          <div class="met"><div class="mv" id="m-empty">0</div><div class="ml">empty quanta</div></div>
+        </div>
+
+        <div class="lab-row">
+          <div class="lab-card">
+            <h4>Representative quanta <span class="muted">(by weight)</span></h4>
+            <div class="quanta-strip" id="lab-quanta"></div>
+          </div>
+          <div class="lab-card spark-card">
+            <h4>Distortion vs iteration</h4>
+            <canvas id="lab-spark" width="260" height="120"></canvas>
+          </div>
+        </div>
+
+        <div class="lab-card">
+          <h4>Algorithm comparison <span class="muted">— on this exact dataset (run each engine to fill)</span></h4>
+          <div class="table-wrap" style="margin:8px 0 0">
+            <table id="lab-compare">
+              <thead><tr><th>Engine</th><th class="num">Iters</th><th class="num">SSE</th><th class="num">Time (ms)</th><th class="num">Max exc. err</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="callout blue reveal" style="margin-top:34px">
+      <b>What you're looking at.</b> Each realization is a spatially-correlated S<sub>a</sub> map (a simplified
+      Abrahamson–Silva median field plus a Jayaram–Baker-style correlated residual). The engine clusters the
+      realizations into <code>N</code> quanta with probability weights; the right-hand map is the weighted exceedance
+      probability those quanta reproduce. Try <b>KN</b> (instant, one-pass) versus <b>LK</b> (iterates to a CVT):
+      same data, different iteration count, time and distortion — the paper's whole thesis, live.
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <div><b style="color:var(--text)">HQ Lab</b><br>Client-side simulation — a teaching companion, not the paper-scale pipeline.</div>
+    <div><a href="/seismic/">← Seismic</a> · <a href="/algorithms/">Algorithms</a> · <a href="/">Overview</a></div>
+  </div>
+</footer>
+
+<script src="/assets/app.js"></script>
+<script src="/assets/lab.js"></script>
+</body>
+</html>

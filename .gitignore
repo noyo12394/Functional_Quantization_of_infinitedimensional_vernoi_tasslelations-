@@ -13,3 +13,7 @@ dist/
 results/**/*.pkl
 results/**/*.pickle
 results/runtime/
+
+# Vercel
+node_modules/
+.vercel/
