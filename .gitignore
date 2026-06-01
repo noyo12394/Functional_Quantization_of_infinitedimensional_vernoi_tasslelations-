@@ -14,7 +14,6 @@ results/**/*.pkl
 results/**/*.pickle
 results/runtime/
 
-# Vercel build output
-public/
+# Vercel
 node_modules/
 .vercel/
