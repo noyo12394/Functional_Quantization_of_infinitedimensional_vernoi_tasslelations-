@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Hazard Quantization · Computational Techniques for Disaster Scenario Selection</title>
 <meta name="description" content="An interactive companion to the FQ-IDCVT clustering benchmark for seismic Hazard Quantization — 13 algorithms, two orders of magnitude, one optimal scenario set.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
+<meta name="theme-color" content="#0b0f17">
+<meta property="og:title" content="Computational techniques for disaster scenario selection">
+<meta property="og:description" content="Interactive tour of the FQ-IDCVT Hazard-Quantization benchmark: 13 clustering engines, ~100× runtime spread, negligible accuracy loss.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ff7a3d'/%3E%3C/svg%3E">
 </head>
@@ -124,6 +128,28 @@
       The bottleneck is the iterative clustering loop. This study treats <b>thirteen algorithms as drop-in
       replacements</b> for it and measures exactly what you trade when you swap engines.
     </div>
+  </div>
+</section>
+
+<section class="block">
+  <div class="container">
+    <div class="kicker">Abstract</div>
+    <h2 class="section-title">In one paragraph</h2>
+    <p class="note reveal" style="max-width:820px">
+      Hazard Quantization treats regional intensity-measure maps as two-dimensional non-Gaussian random fields and
+      applies <b>FQ-IDCVT</b> to generate an optimal, weighted set of representative maps capturing both marginal
+      hazard and spatial correlation. The central bottleneck is the iterative Lloyd clustering loop. Thirteen
+      algorithms are evaluated as drop-in replacements across two test beds: a controlled <b>1-D nonstationary
+      lognormal process</b> (three spectral densities, N<sub>sim</sub> = 3,000, R = 2⁷ … 2¹⁴, 50 runs) and a
+      <b>seismic ground-motion application</b> with two strike-slip faults and the Abrahamson–Silva (1997) model.
+      A composite time–quality score finds <b>Ultra-Fast CVT</b> best overall (0.089), with <b>LK</b> the superior
+      CVT-achieving iterative method and <b>EM/GMM</b> the slowest at high resolution.
+    </p>
+    <ul class="clean reveal" style="max-width:820px;margin-top:18px">
+      <li><b>Authors</b> · Sena Mursel, Noyonica Chatterjee, Daniel Conus, Wei-Min Huang, Manuel Miranda, Paolo Bocchini</li>
+      <li><b>Affiliations</b> · Lehigh University (CEE, Mathematics, Center for Catastrophe Modeling &amp; Resilience) · Hofstra University (Engineering)</li>
+      <li><b>Keywords</b> · hazard quantization · functional quantization · Centroidal Voronoi Tessellation · clustering · spatial correlation · random fields</li>
+    </ul>
   </div>
 </section>
 

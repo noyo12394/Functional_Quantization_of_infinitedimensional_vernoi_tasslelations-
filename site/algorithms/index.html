@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>The 13-Algorithm Benchmark · Hazard Quantization</title>
 <meta name="description" content="Interactive timing, distortion and Pareto analysis of 13 clustering algorithms as drop-in replacements for the FQ-IDCVT Lloyd loop.">
+<meta name="theme-color" content="#0b0f17">
+<meta property="og:title" content="The 13-Algorithm Benchmark · Hazard Quantization">
+<meta property="og:description" content="Interactive timing, cost heatmap and time–quality Pareto analysis of 13 clustering engines for FQ-IDCVT.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ff7a3d'/%3E%3C/svg%3E">
 </head>
@@ -33,6 +38,7 @@
       <a href="#timing">Timing vs resolution</a>
       <a href="#heat">Cost heatmap</a>
       <a href="#pareto">Time–quality Pareto</a>
+      <a href="#figures">Benchmark figures</a>
       <a href="#cards">Algorithm catalogue</a>
       <a href="#guide">Selection guide</a>
     </div>
@@ -47,9 +53,9 @@
       tree-based methods (ANN-FQ, KD-ANN-FQ) and EM/GMM climb steeply.</p>
     <div class="chart-card reveal">
       <h3>Mean computational time vs R</h3>
-      <p class="sub">log–log · seconds · N<sub>sim</sub> = 3,000 · N = 50 · n<sub>iter</sub> ≤ 100</p>
+      <p class="sub">log–log · seconds · N<sub>sim</sub> = 3,000 · N = 50 · n<sub>iter</sub> ≤ 100 · <b>click a label to toggle a curve</b></p>
       <div id="timing-line"></div>
-      <div class="legend" id="timing-legend"></div>
+      <div class="legend interactive" id="timing-legend"></div>
     </div>
     <div class="callout reveal">
       <b>R-independence is the whole game.</b> For R &gt; 1024, KN runs ~1.5 orders of magnitude faster than LX,
@@ -88,6 +94,24 @@
         <span><i style="background:#ffd43b"></i> approximate CVT</span>
         <span><i style="background:#4dabf7"></i> non-CVT one-pass</span>
       </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="figures">
+  <div class="container">
+    <div class="kicker">From the study</div>
+    <h2 class="section-title">Benchmark figures</h2>
+    <p class="note">Generated artifacts from the 1-D test bed — sample realizations, distortion behaviour, convergence and accuracy.</p>
+    <div class="gallery reveal">
+      <figure><img src="/assets/figures/fig2_sample_realizations.png" alt="Sample random-field realizations" loading="lazy"><figcaption>Sample realizations &amp; spectra</figcaption></figure>
+      <figure><img src="/assets/figures/fig4_rd_trend.png" alt="Relative distortion trend vs R" loading="lazy"><figcaption>Mean relative distortion vs R</figcaption></figure>
+      <figure><img src="/assets/figures/fig6_mean_time.png" alt="Mean computational time vs R" loading="lazy"><figcaption>Mean computational time vs R</figcaption></figure>
+      <figure><img src="/assets/figures/fig3_rd_boxplots.png" alt="Relative distortion boxplots" loading="lazy"><figcaption>Relative-distortion distribution per R</figcaption></figure>
+      <figure><img src="/assets/figures/fig8_iter_cvt.png" alt="Iterations to CVT" loading="lazy"><figcaption>Iterations to reach CVT</figcaption></figure>
+      <figure><img src="/assets/figures/fig9_accuracy.png" alt="M1-M4 accuracy metrics" loading="lazy"><figcaption>M1–M4 accuracy metrics</figcaption></figure>
+      <figure><img src="/assets/figures/pareto_R256.png" alt="Pareto plot at R=256" loading="lazy"><figcaption>Time–quality Pareto, R = 256</figcaption></figure>
+      <figure><img src="/assets/figures/pareto_R4096.png" alt="Pareto plot at R=4096" loading="lazy"><figcaption>Time–quality Pareto, R = 4096</figcaption></figure>
     </div>
   </div>
 </section>
@@ -142,14 +166,12 @@
 <script>
   const FEATURED = ["Ultra-Fast","KN","LX","LE","LK","EM/GMM","ANN-FQ","KD-ANN-FQ","RP-ANN-FQ","MR-FQ"];
   function draw() {
-    // line chart
-    FQ.lineChart("#timing-line", {
+    // interactive line chart with toggleable legend
+    FQ.lineChartLegend("#timing-line", "#timing-legend", {
       x: R_LEVELS, logY: true, height: 460,
       xlabel: "Resolution R (grid points)", ylabel: "Mean time (s)",
       series: FEATURED.map(c => ({ name: c, color: ALGOS[c].color, y: TIMING[c] }))
     });
-    $("#timing-legend").innerHTML = FEATURED.map(c =>
-      `<span><i style="background:${ALGOS[c].color}"></i>${c}</span>`).join("");
 
     // heatmap, rows fastest -> slowest
     const order = MEAN_TIME.filter(m => TIMING[m.code]).map(m => m.code);

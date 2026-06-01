@@ -205,10 +205,71 @@ function initCounters() {
   $$("[data-count]").forEach(n => io.observe(n));
 }
 function initMenu() {
-  const btn = $(".menu-btn"); if (!btn) return;
-  btn.addEventListener("click", () => $(".links").classList.toggle("open"));
+  const inner = $(".nav-inner"), links = $(".links");
+  if (!inner || !links) return;
+  let btn = $(".menu-btn");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.className = "menu-btn"; btn.setAttribute("aria-label", "Toggle menu");
+    btn.innerHTML = "<span></span><span></span><span></span>";
+    inner.appendChild(btn);
+  }
+  btn.addEventListener("click", () => {
+    const open = links.classList.toggle("open");
+    btn.classList.toggle("x", open);
+    btn.setAttribute("aria-expanded", String(open));
+  });
+  links.addEventListener("click", e => { if (e.target.tagName === "A") { links.classList.remove("open"); btn.classList.remove("x"); } });
 }
 
-window.FQ = { barChart, lineChart, scatter, heatmap };
-document.addEventListener("DOMContentLoaded", () => { initReveal(); initCounters(); initMenu(); });
+// ============================================================
+//  Interactive multi-series line chart with toggleable legend
+// ============================================================
+function lineChartLegend(chartMount, legendMount, opts) {
+  const series = opts.series.map(s => ({ ...s, hidden: false }));
+  function render() {
+    const visible = series.filter(s => !s.hidden);
+    lineChart(chartMount, { ...opts, series: visible.length ? visible : series });
+    const host = typeof legendMount === "string" ? $(legendMount) : legendMount;
+    if (!host) return;
+    host.innerHTML = "";
+    series.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.className = "leg-btn" + (s.hidden ? " off" : "");
+      b.innerHTML = `<i style="background:${s.color}"></i>${s.name}`;
+      b.setAttribute("aria-pressed", String(!s.hidden));
+      b.addEventListener("click", () => { series[i].hidden = !series[i].hidden; render(); });
+      host.appendChild(b);
+    });
+  }
+  render();
+}
+
+// ============================================================
+//  Scroll progress bar + active section in nav
+// ============================================================
+function initScroll() {
+  let bar = $(".scroll-prog");
+  if (!bar) { bar = document.createElement("div"); bar.className = "scroll-prog"; document.body.appendChild(bar); }
+  const onScroll = () => {
+    const h = document.documentElement;
+    const p = h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight);
+    bar.style.transform = `scaleX(${p})`;
+  };
+  document.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+
+  const secs = $$("section[id], div.block[id]");
+  const links = $$(".toc a");
+  if (!secs.length || !links.length) return;
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    links.forEach(a => a.classList.toggle("here", a.getAttribute("href") === "#" + e.target.id));
+  }), { rootMargin: "-45% 0px -50% 0px" });
+  secs.forEach(s => io.observe(s));
+}
+
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+window.FQ = { barChart, lineChart, lineChartLegend, scatter, heatmap, REDUCED };
+document.addEventListener("DOMContentLoaded", () => { initReveal(); initCounters(); initMenu(); initScroll(); });
 window.addEventListener("resize", () => { clearTimeout(window.__rz); window.__rz = setTimeout(() => document.dispatchEvent(new Event("fq:redraw")), 200); });
