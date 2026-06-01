@@ -328,6 +328,60 @@ table.sortable thead th.desc::after { content: " ↓"; opacity: 1; color: var(--
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+/* ---------- HQ Lab ---------- */
+.lab-grid { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start; }
+.lab-panel {
+  position: sticky; top: 78px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 16px; padding: 20px;
+}
+.lab-panel h3 { margin: 0 0 16px; }
+.field { display: block; margin-bottom: 16px; }
+.field > span { display: block; font-size: .82rem; color: var(--muted); margin-bottom: 6px; }
+.field > span b { color: var(--text); font-family: var(--mono); }
+.field select, .field input[type="range"] { width: 100%; }
+.field select {
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 9px; padding: 9px 10px; font-family: var(--sans); font-size: .9rem; cursor: pointer;
+}
+input[type="range"] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 4px; background: var(--panel-2); outline: none; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); cursor: pointer; border: 2px solid var(--bg); }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); cursor: pointer; border: 2px solid var(--bg); }
+.lab-buttons { display: flex; gap: 10px; margin: 6px 0 14px; }
+.lab-buttons .btn { flex: 1; justify-content: center; padding: 10px 12px; font-size: .9rem; }
+.lab-hint { font-size: .8rem; color: var(--muted); margin: 0; line-height: 1.55; }
+.lab-hint b { color: var(--text); }
+
+.lab-stage { min-width: 0; }
+.lab-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.lab-map { margin: 0; }
+.lab-map canvas { width: 100%; height: auto; aspect-ratio: 7 / 6; background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; display: block; }
+.lab-map figcaption { font-size: .78rem; color: var(--muted); margin-top: 8px; text-align: center; }
+.lab-colorbar { display: flex; align-items: center; gap: 10px; justify-content: center; margin: 14px 0 4px; font-size: .76rem; color: var(--muted); }
+.lab-colorbar .cbar { width: 220px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #000080, #00e5ff, #00d050, #ffe000, #d40000); }
+
+.lab-metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 22px 0; }
+.met { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 10px; text-align: center; }
+.met .mv { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; color: var(--text); }
+.met .ml { font-size: .72rem; color: var(--muted); margin-top: 3px; }
+
+.lab-row { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; margin-bottom: 18px; }
+.lab-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+.lab-card h4 { margin: 0 0 12px; font-size: .98rem; }
+.lab-card h4 .muted { color: var(--muted); font-weight: 400; font-size: .82rem; }
+.quanta-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+.quantum { position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+.quantum canvas { display: block; width: 56px; height: 40px; image-rendering: auto; }
+.quantum span { position: absolute; left: 0; right: 0; bottom: 0; font-size: .62rem; font-family: var(--mono); text-align: center; background: rgba(0,0,0,.55); color: #fff; padding: 1px 0; }
+.spark-card canvas { width: 100%; height: auto; aspect-ratio: 13 / 6; background: var(--panel-2); border-radius: 8px; }
+
+@media (max-width: 900px) {
+  .lab-grid { grid-template-columns: 1fr; }
+  .lab-panel { position: static; }
+  .lab-metrics { grid-template-columns: repeat(3, 1fr); }
+  .lab-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) { .lab-maps { grid-template-columns: 1fr; } .lab-metrics { grid-template-columns: repeat(2, 1fr); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
   .reveal { opacity: 1; transform: none; }
