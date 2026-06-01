@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>(function(){try{var t=localStorage.getItem('fq-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();</script>
 <title>Seismic Hazard Quantization · FQ-IDCVT in 2-D</title>
 <meta name="description" content="FQ-IDCVT applied to spatially correlated spectral-acceleration maps — exceedance fidelity, autocorrelation, N-sensitivity and resolution scaling.">
 <meta name="theme-color" content="#0b0f17">
@@ -84,7 +85,7 @@
     </div>
 
     <div class="table-wrap reveal">
-      <table id="method-table">
+      <table id="method-table" class="sortable">
         <thead><tr><th>Engine</th><th class="num">SSE</th><th class="num">RD vs LX</th><th class="num">Iters</th><th class="num">Fit (s)</th><th class="num">Var captured</th><th class="num">Max exc. err</th></tr></thead>
         <tbody></tbody>
       </table>

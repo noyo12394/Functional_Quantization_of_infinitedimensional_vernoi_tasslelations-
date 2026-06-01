@@ -14,8 +14,11 @@ An interactive companion site lives in [`site/`](site/) and is deployed on Verce
 three pages — an **Overview**, the **13-algorithm benchmark** (interactive timing, cost heatmap and
 time–quality Pareto charts), and the **seismic Hazard-Quantization application** (exceedance,
 autocorrelation, N-sensitivity and resolution-scaling figures regenerated from this study's recalculation
-notebook). It is a static, dependency-free site with hand-rolled SVG charts; Vercel serves `site/` via the
-root `vercel.json`. Preview locally with `python -m http.server -d site 8000`.
+notebook). It is a static, dependency-free site with hand-rolled SVG charts, a light/dark theme toggle, an
+animated tessellation hero, sortable tables, and keyboard shortcuts (press <kbd>?</kbd> on the site for the
+full list — e.g. <kbd>t</kbd> theme, <kbd>g a</kbd> go to Algorithms, <kbd>1</kbd>–<kbd>0</kbd> toggle chart
+curves, <kbd>l</kbd> log/linear axis). Vercel builds it with `npm run build` (mirrors `site/` → `public/`);
+preview locally with `npm run dev` or `python -m http.server -d site 8000`.
 
 ## Visible sample results
 

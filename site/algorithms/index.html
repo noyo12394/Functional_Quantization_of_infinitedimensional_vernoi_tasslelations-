@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>(function(){try{var t=localStorage.getItem('fq-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();</script>
 <title>The 13-Algorithm Benchmark · Hazard Quantization</title>
 <meta name="description" content="Interactive timing, distortion and Pareto analysis of 13 clustering algorithms as drop-in replacements for the FQ-IDCVT Lloyd loop.">
 <meta name="theme-color" content="#0b0f17">
@@ -53,7 +54,12 @@
       tree-based methods (ANN-FQ, KD-ANN-FQ) and EM/GMM climb steeply.</p>
     <div class="chart-card reveal">
       <h3>Mean computational time vs R</h3>
-      <p class="sub">log–log · seconds · N<sub>sim</sub> = 3,000 · N = 50 · n<sub>iter</sub> ≤ 100 · <b>click a label to toggle a curve</b></p>
+      <p class="sub">seconds · N<sub>sim</sub> = 3,000 · N = 50 · n<sub>iter</sub> ≤ 100 · <b>click a label (or press 1–0) to toggle a curve</b></p>
+      <div class="chart-controls">
+        <button class="ctrl on" id="log-toggle"><span>Log axis</span><kbd>l</kbd></button>
+        <button class="ctrl" id="show-all">Show all<kbd>a</kbd></button>
+        <button class="ctrl" id="solo-first">Solo first<kbd>n</kbd></button>
+      </div>
       <div id="timing-line"></div>
       <div class="legend interactive" id="timing-legend"></div>
     </div>
@@ -130,7 +136,7 @@
     <div class="kicker">Table 3</div>
     <h2 class="section-title">Ranked by mean wall-clock time</h2>
     <div class="table-wrap reveal">
-      <table id="rank-table">
+      <table id="rank-table" class="sortable">
         <thead><tr><th>#</th><th>Algorithm</th><th class="num">Mean time (s)</th><th class="num">Composite</th><th>CVT?</th></tr></thead>
         <tbody></tbody>
       </table>
@@ -166,8 +172,8 @@
 <script>
   const FEATURED = ["Ultra-Fast","KN","LX","LE","LK","EM/GMM","ANN-FQ","KD-ANN-FQ","RP-ANN-FQ","MR-FQ"];
   function draw() {
-    // interactive line chart with toggleable legend
-    FQ.lineChartLegend("#timing-line", "#timing-legend", {
+    // interactive line chart with toggleable legend + keyboard control
+    window.__timing = FQ.lineChartLegend("#timing-line", "#timing-legend", {
       x: R_LEVELS, logY: true, height: 460,
       xlabel: "Resolution R (grid points)", ylabel: "Mean time (s)",
       series: FEATURED.map(c => ({ name: c, color: ALGOS[c].color, y: TIMING[c] }))
@@ -188,6 +194,16 @@
   }
   draw();
   document.addEventListener("fq:redraw", draw);
+
+  // chart control buttons
+  const lg = document.querySelector("#log-toggle");
+  lg.addEventListener("click", () => {
+    window.__timing.setLog(!window.__timing.isLog());
+    lg.classList.toggle("on", window.__timing.isLog());
+    lg.firstChild.textContent = window.__timing.isLog() ? "Log axis" : "Linear axis";
+  });
+  document.querySelector("#show-all").addEventListener("click", () => window.__timing.showAll());
+  document.querySelector("#solo-first").addEventListener("click", () => window.__timing.hideAll());
 
   // algorithm cards
   $("#algo-cards").innerHTML = COMPOSITE.map(d => {
