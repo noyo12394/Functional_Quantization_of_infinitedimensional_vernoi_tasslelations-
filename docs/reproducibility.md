@@ -44,6 +44,9 @@ The full benchmark follows the paper-scale sweep:
 python scripts/run_benchmark.py \
   --n_exp 100 \
   --nsim 3000 \
+  --n-quanta 50 \
+  --max-iter 20 \
+  --tol 1e-4 \
   --R 128 256 512 1024 2048 4096 8192 16384 \
   --methods LX LE HT KN LK HK MB ANN-FQ RP-ANN-FQ KD-ANN-FQ MR-FQ CE-LE CE-MB SVD-CE-LE RP-CE-LE \
   --results results/runtime/benchmark_full
@@ -66,6 +69,8 @@ The seismic modules preserve the domain-specific corrections used by the project
 - The spatial correlation is `exp(-3h/b)`.
 - The quantizer sizes are `N = 50` and `N = 200`.
 - Contour figures use latitude/longitude axes for map interpretation.
+
+The benchmark command produces the raw timing/distortion checkpoints and `master_summary.csv` used to reconstruct Tables 2 and 5. The seismic command produces the quantizers underlying Table 7. The compiled manuscript timing table is not byte-for-byte reproducible from the surviving archive: its exact originating machine, seed list, and raw timing records were not retained. Preserve the environment report, command line, seeds, and raw checkpoints for every replacement run.
 
 ## 6. Artifact policy
 

@@ -59,9 +59,15 @@ make sample
 Run paper-scale jobs when you are ready to spend the compute time:
 
 ```bash
-python scripts/run_benchmark.py --n_exp 100 --nsim 3000 --R 128 256 512 1024 2048 4096 8192 16384 --methods LX LE HT KN LK HK MB ANN-FQ RP-ANN-FQ KD-ANN-FQ MR-FQ CE-LE CE-MB SVD-CE-LE RP-CE-LE --results results/runtime/benchmark_full
+python scripts/run_benchmark.py --n_exp 100 --nsim 3000 --n-quanta 50 --max-iter 20 --tol 1e-4 --R 128 256 512 1024 2048 4096 8192 16384 --methods LX LE HT KN LK HK MB ANN-FQ RP-ANN-FQ KD-ANN-FQ MR-FQ CE-LE CE-MB SVD-CE-LE RP-CE-LE --results results/runtime/benchmark_full
 python scripts/run_seismic.py --N 50 200 --max_iter 150 --out results/runtime/seismic_full
 ```
+
+### Paper artifact map
+
+- **Table 2 (mean timings):** the benchmark command writes `results/runtime/benchmark_full/master_summary.csv`, including mean and standard-deviation timing columns. The manuscript's compiled Table 2 values do not match the surviving notebook output, so exact numerical reproduction requires the original timing archive or a clean replacement run on a documented machine.
+- **Table 5 (time–quality ranking):** use the same benchmark checkpoints together with the relative-distortion utilities in `fq.analysis`; the archived notebook `notebooks/01_algorithm_benchmark.ipynb` contains the paper plotting workflow. Treat any ranking derived from a new run as a replacement result, not proof of the untraceable compiled timing row.
+- **Table 7 (seismic comparison):** `scripts/run_seismic.py` writes the N=50 and N=200 quantizers used by `notebooks/02_seismic_hazard.ipynb`. The Abrahamson–Silva correction in PR #2 changes events with M>6.4, so the legacy high-fidelity table and figures must be regenerated after this fix is merged.
 
 See [docs/reproducibility.md](docs/reproducibility.md) for the full clean-clone workflow, compute notes, and artifact policy.
 
