@@ -2,7 +2,7 @@
 
 Sena Mursel, Daniel Conus, Wei-Min Huang, Manuel Miranda, and Paolo Bocchini. Journal target: *Applied Mathematics and Computation*.
 
-Functional quantization (FQ) replaces a random field by a small weighted set of representative fields, and this repository reproduces the paper's clustering benchmark and seismic-hazard application from source code.
+Functional quantization (FQ) replaces a random field by a small weighted set of representative fields. This repository provides an executable research-code scaffold for new benchmark and seismic-quantizer runs. The surviving archive does **not** reproduce the paper's compiled numerical tables byte-for-byte; the limits are documented below.
 
 [![CI](https://github.com/noyo12394/Functional_Quantization_of_infinitedimensional_vernoi_tasslelations-/actions/workflows/ci.yml/badge.svg)](https://github.com/noyo12394/Functional_Quantization_of_infinitedimensional_vernoi_tasslelations-/actions/workflows/ci.yml) [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)](#) [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE) [![DOI pending](https://img.shields.io/badge/DOI-pending-lightgrey)](#)
 
@@ -26,9 +26,9 @@ The repository includes a lightweight pre-run sample under `results/sample/` so 
 
 ## What this repo contains
 
-The benchmark notebook tests 15 clustering methods across 8 resolutions measuring computational time (100 experiments each), sum of squared errors (SSE), and iterations to centroidal Voronoi tessellation (CVT), producing all paper figures. It includes exhaustive Lloyd, Elkan acceleration, Ward hierarchical clustering, one-pass nearest-neighbor methods, minibatch variants, random projection variants, and continuation methods.
+The package registers 15 clustering code paths for timing, sum-of-squared-error (SSE), and iteration experiments. The lightweight benchmark notebook executes four of them (`LX`, `LK`, `KN`, and `MB`); the command-line runner can invoke all registered paths for a new run. These are replacement experiments, not recovered paper artifacts.
 
-The seismic application applies the best method, FQ-IDCVT, to spatially correlated spectral acceleration ($S_a$) maps over a Southern California domain. It reproduces the exceedance-contour figures, autocorrelation figures, and accuracy table using Abrahamson and Silva (1997) ground-motion model (GMM) coefficients and Jayaram and Baker (2009) spatial correlation.
+The seismic code generates FQ-IDCVT quantizers and small demonstration maps over a Southern California domain using Abrahamson and Silva (1997) ground-motion coefficients and Jayaram and Baker (2009) spatial correlation. It does not currently build the paper's multi-method Table 7, its Monte Carlo error columns, or the complete seismic figure set.
 
 ## Quick-start (5 commands)
 
@@ -40,7 +40,9 @@ pip install -e .
 jupyter lab notebooks/01_algorithm_benchmark.ipynb
 ```
 
-## End-to-end reproduction
+## Executable replacement-run workflow
+
+The commands in this section create a new result set on the current machine. They do not reconstruct the historical timing environment or certify agreement with the compiled manuscript tables.
 
 Run the lightweight checks first:
 
@@ -59,15 +61,17 @@ make sample
 Run paper-scale jobs when you are ready to spend the compute time:
 
 ```bash
-python scripts/run_benchmark.py --n_exp 100 --nsim 3000 --n-quanta 50 --max-iter 20 --tol 1e-4 --R 128 256 512 1024 2048 4096 8192 16384 --methods LX LE HT KN LK HK MB ANN-FQ RP-ANN-FQ KD-ANN-FQ MR-FQ CE-LE CE-MB SVD-CE-LE RP-CE-LE --results results/runtime/benchmark_full
-python scripts/run_seismic.py --N 50 200 --max_iter 150 --out results/runtime/seismic_full
+python scripts/run_benchmark.py --n_exp 100 --nsim 3000 --n-quanta 50 --max-iter 20 --tol 1e-4 --data-seed 0 --seed-start 0 --R 128 256 512 1024 2048 4096 8192 16384 --methods LX LE HT KN LK HK MB ANN-FQ RP-ANN-FQ KD-ANN-FQ MR-FQ CE-LE CE-MB SVD-CE-LE RP-CE-LE --results results/runtime/benchmark_full
+python scripts/run_seismic.py --N 50 200 --max_iter 150 --tol 1e-4 --nsim-factor 100 --npsim-factor 1000 --seed-base 42 --out results/runtime/seismic_full
 ```
 
 ### Paper artifact map
 
-- **Table 2 (mean timings):** the benchmark command writes `results/runtime/benchmark_full/master_summary.csv`, including mean and standard-deviation timing columns. The manuscript's compiled Table 2 values do not match the surviving notebook output, so exact numerical reproduction requires the original timing archive or a clean replacement run on a documented machine.
-- **Table 5 (time–quality ranking):** use the same benchmark checkpoints together with the relative-distortion utilities in `fq.analysis`; the archived notebook `notebooks/01_algorithm_benchmark.ipynb` contains the paper plotting workflow. Treat any ranking derived from a new run as a replacement result, not proof of the untraceable compiled timing row.
-- **Table 7 (seismic comparison):** `scripts/run_seismic.py` writes the N=50 and N=200 quantizers used by `notebooks/02_seismic_hazard.ipynb`. The Abrahamson–Silva correction in PR #2 changes events with M>6.4, so the legacy high-fidelity table and figures must be regenerated after this fix is merged.
+- **Table 2 (mean timings): replacement scaffold only.** The benchmark command writes `master_summary.csv` with arithmetic means and sample standard deviations plus `run_metadata.json`. The manuscript values cannot be recovered because the original timing archive, exact machine, and seed list were not retained.
+- **Table 5 (time–quality ranking): partial utilities only.** Benchmark checkpoints retain SSE values and `fq.analysis.relative_distortion` can derive paired RD values. No committed command assembles the published ranking, and no final Table 5 artifact is included.
+- **Table 7 (seismic comparison): not reproduced.** `scripts/run_seismic.py` generates only FQ-IDCVT quantizers for requested `N`. It does not run the multi-method comparison, 50,000-sample Monte Carlo reference, exceedance-error calculation, or table export. The Abrahamson–Silva correction also requires any legacy seismic results to be regenerated.
+
+Every new command-line run writes a machine-readable `run_metadata.json` containing hardware, Python and library versions, Git revision, thread settings and loaded thread pools, full configuration, and seeds. See [docs/reproducibility.md](docs/reproducibility.md) for a single-thread example and limitations.
 
 See [docs/reproducibility.md](docs/reproducibility.md) for the full clean-clone workflow, compute notes, and artifact policy.
 
@@ -92,8 +96,9 @@ See [docs/reproducibility.md](docs/reproducibility.md) for the full clean-clone 
 | SVD-CE-LE | TruncatedSVD + Elkan refine | — | O(N_sim · p · R + N_sim · N · R · 2) | Yes | Yes |
 | RP-CE-LE | Random Projection + Continuation Elkan | — | O(N_sim · R · d + N_sim · N · d · n_iter) | Yes | Yes |
 
+The method labels mirror the intended paper variants, but they should not be treated as validation of algorithmic equivalence. In particular, the current runner does not transfer centers between resolutions, so code paths labelled `CE-*` do not yet perform cross-resolution continuation.
 
-## Results overview
+## Sample-output interpretation
 
 **Figs. 3-4 (Relative Distortion):** Relative distortion (RD) measures the fractional SSE increase relative to LX at the same resolution and experiment seed. Lloyd-family methods such as LE, LK, HK, MR-FQ, and continuation methods are expected to match LX most closely because they iterate toward CVT states.
 
@@ -105,7 +110,7 @@ See [docs/reproducibility.md](docs/reproducibility.md) for the full clean-clone 
 
 **Fig. 9 (M1-M4 accuracy):** FQ-based iterative methods outperform one-pass methods on probability density function (PDF) and autocorrelation function (ACF) fidelity because their centroids better represent tassel means.
 
-**Seismic application:** FQ-IDCVT with N=200 achieves <0.01 max exceedance error vs 50,000-sample Monte Carlo simulation (MCS) in the paper-scale run.
+**Seismic application:** the committed gallery contains a small simulation-based contour for software inspection. The manuscript's `<0.01` maximum-exceedance-error statement has no retained supporting run in this repository and is not independently verified here.
 
 ## Adding a new algorithm
 
@@ -137,29 +142,25 @@ class MyMethod(FQAlgorithm):
 
 ## Data
 
-**Benchmark:** if `DATA_PATH` CSV is absent, a synthetic lognormal process is auto-generated from the paper's $S^1_{FF}(\omega)$ spectrum (Eq. 6) using `fq.data.synthesize_paper_data()`.
+**Benchmark:** the command-line runner always generates the documented synthetic fallback using `fq.data.synthesize_paper_data()`. A CSV loader is available for custom workflows, but the original input archive is not selected by the provided command.
 
 **Seismic:** all inputs are fully parameterised (fault coordinates, AS97 coefficients, J&B 2009 correlation length). No external data download needed.
 
 See [data/README.md](data/README.md) for where to place optional external CSV inputs and which result files should remain uncommitted.
 
-## Reproducing all paper figures
+## Figure-related code coverage
 
-| Figure | Description | Notebook | Cell |
-|--------|-------------|----------|------|
-| Fig. 2 | Sample realizations & spectra | 01_algorithm_benchmark | §2 |
-| Fig. 3 | RD boxplots per R | 01_algorithm_benchmark | §5 / fig3 |
-| Fig. 4 | Mean RD trend vs R | 01_algorithm_benchmark | §5 / fig4 |
-| Fig. 5 | Time boxplots per R | 01_algorithm_benchmark | §5 / combined |
-| Fig. 6 | Mean time vs R | 01_algorithm_benchmark | §5 / fig6 |
-| Fig. 7 | Analytical vs numerical | 01_algorithm_benchmark | §5 / fig7 |
-| Fig. 8 | Iterations to CVT | 01_algorithm_benchmark | §5 / fig8 |
-| Fig. 9 | M1-M4 accuracy | 01_algorithm_benchmark | §5 / fig9 |
-| Fig. 2.8 | 3-D Sa surfaces | 02_seismic_hazard | §9 |
-| Fig. 2.9-2.11 | Exceedance contour maps | 02_seismic_hazard | §10 |
-| Fig. 2.12 | Autocorrelation surfaces | 02_seismic_hazard | §11 |
-| Fig. 2.13 | ACF error surface | 02_seismic_hazard | §11 |
-| Fig. 2.14 | N=50 exceedance | 02_seismic_hazard | §12 |
+| Figure | Current repository coverage |
+|--------|-----------------------------|
+| Fig. 2 | Partial: sample realizations; no complete published spectra panel |
+| Figs. 3-4 | RD plotting functions for newly generated checkpoints |
+| Fig. 5 | No dedicated time-boxplot implementation |
+| Fig. 6 | Mean-time plotting function for new runs |
+| Fig. 7 | Scaled analytical-guide plotting function; no $R\approx10^6$ projection |
+| Fig. 8 | Iteration plotting function for selected methods |
+| Fig. 9 | M1-M4 smoke plot for runs that explicitly retain centers; the full CLI does not currently retain them |
+| Figs. 2.8-2.13 | Not implemented as complete paper figures |
+| Fig. 2.14 | Small style demonstration only; not the retained paper-scale result |
 
 ## Citation
 

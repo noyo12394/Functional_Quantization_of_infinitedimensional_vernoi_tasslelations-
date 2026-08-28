@@ -23,7 +23,7 @@ def save_checkpoint(results_dir: Union[str, Path], name: str, payload: dict) -> 
 
 def run_algorithm(algorithm: FQAlgorithm, R_list, X_full: np.ndarray, n_exp: int = 100,
                   store_centers_for_R: Optional[int] = None, results_dir: Optional[Union[str, Path]] = None,
-                  verbose_every: int = 10) -> dict:
+                  verbose_every: int = 10, seed_start: int = 0) -> dict:
     """Run an algorithm across resolutions and repeated experiments.
 
     Args:
@@ -34,11 +34,13 @@ def run_algorithm(algorithm: FQAlgorithm, R_list, X_full: np.ndarray, n_exp: int
         store_centers_for_R: Optional resolution whose centers are retained.
         results_dir: Optional checkpoint directory.
         verbose_every: Print cadence for long runs.
+        seed_start: First experiment seed. Seeds advance consecutively.
 
     Returns:
         Payload with timings, distortions, iterations, and optional centers.
     """
     all_times, all_sse, all_iter = [], [], []
+    experiment_seeds = [int(seed_start) + exp for exp in range(int(n_exp))]
     centers_for_ref = []
     grand_t0 = time.perf_counter()
     name = algorithm.name
@@ -46,10 +48,10 @@ def run_algorithm(algorithm: FQAlgorithm, R_list, X_full: np.ndarray, n_exp: int
         Xr = interpolate_dataset(X_full, int(R))
         ts, ss, iters = [], [], []
         store_here = store_centers_for_R is not None and int(R) == int(store_centers_for_R)
-        for exp in range(int(n_exp)):
+        for exp, seed in enumerate(experiment_seeds):
             try:
                 t0 = time.perf_counter()
-                out = algorithm.step(Xr, exp)
+                out = algorithm.step(Xr, seed)
                 dt = time.perf_counter() - t0
                 ts.append(float(out.get("time", dt)))
                 ss.append(float(out.get("sse", np.nan)))
@@ -65,6 +67,7 @@ def run_algorithm(algorithm: FQAlgorithm, R_list, X_full: np.ndarray, n_exp: int
         del Xr; gc.collect()
     payload = dict(name=name, R_list=[int(r) for r in R_list], all_times=all_times,
                    all_sse=all_sse, all_iter=all_iter,
+                   experiment_seeds=experiment_seeds,
                    centers_ref=centers_for_ref if store_centers_for_R is not None else None,
                    store_centers_for_R=store_centers_for_R,
                    total_seconds=time.perf_counter() - grand_t0)
