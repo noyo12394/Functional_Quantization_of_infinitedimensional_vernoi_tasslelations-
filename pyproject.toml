@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fq-random-fields"
-version = "0.1.0"
+version = "0.2.0"
 description = "Functional quantization algorithms for random fields and seismic hazard maps"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 authors = [
   {name = "Sena Mursel"},
+  {name = "Noyonica Chatterjee"},
   {name = "Daniel Conus"},
   {name = "Wei-Min Huang"},
   {name = "Manuel Miranda"},
@@ -27,6 +28,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-cov", "jupyter", "nbconvert", "papermill"]
+paper = ["pypdf>=4.0", "reportlab>=4.0"]
 
 [tool.setuptools.packages.find]
 include = ["fq*", "applications*"]

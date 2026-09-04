@@ -11,8 +11,9 @@ from applications.seismic_hazard.simulation import simulate_maps
 
 
 def test_as97_spot_checks():
-    expected = 0.6549653117711524
-    assert float(np.exp(as97_ln_sa(M=6.5, rrup=10))) == pytest.approx(expected, rel=0.01)
+    # Table 3 uses a2 below c1=6.4 and a4 above it.
+    assert float(np.exp(as97_ln_sa(M=6.3, rrup=10))) == pytest.approx(0.5571984881)
+    assert float(np.exp(as97_ln_sa(M=6.5, rrup=10))) == pytest.approx(0.6133785457)
 
 
 def test_jb2009_rho_at_zero():

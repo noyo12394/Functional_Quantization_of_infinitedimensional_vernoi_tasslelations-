@@ -1,0 +1,6 @@
+method,fitted_exponent_R2048_to_R16384,time_at_16384_sec,projected_time_at_1e6_sec,timer_scope_caveat
+LX,0.9821024821264499,0.8724,49.6953006390624,compiled timer
+CE-LE,0.927814062910158,0.5568,25.088456377757044,compiled timer
+KN,0.8240104691274628,0.07558,2.2776750328744058,compiled timer
+RP-ANN-FQ,0.5902199107541114,1.9036,23.205062776273408,historical setup boundary unverified
+Ultra-Fast,-0.043030077845371204,0.2957,0.25077914019405,clustering kernel only; projection excluded

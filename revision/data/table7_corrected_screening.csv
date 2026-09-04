@@ -1,0 +1,6 @@
+method,time_sec,rd_vs_lx_pct,max_exceedance_error,cov_pattern_r
+LX,0.1550,0.00,0.247,0.844
+CE-LE,0.0972,-0.44,0.260,0.851
+Ultra-Fast,0.0343,4.66,0.264,0.832
+KN,0.0079,76.85,0.296,0.521
+RP-ANN-FQ,0.0075,76.00,0.299,0.578

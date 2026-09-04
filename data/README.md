@@ -4,7 +4,7 @@ The repository can run without external downloads. If the benchmark CSV used by 
 
 ## Optional benchmark CSV
 
-Place an optional CSV here or point the notebooks/scripts to another path:
+Place an optional CSV here for a custom workflow using `fq.data.load_csv`:
 
 ```text
 data/samples.csv
@@ -16,6 +16,8 @@ Expected shape:
 - one discretization point per column,
 - numeric values only,
 - at least as many rows as the requested `--nsim`.
+
+The provided `scripts/run_benchmark.py` command does not currently accept a CSV path; it always generates the documented synthetic fallback. Selecting a historical input therefore requires explicit custom code, and the original paper input archive is not committed here.
 
 ## Seismic application
 

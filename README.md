@@ -1,12 +1,28 @@
-# Different clustering algorithms for the functional quantization of random fields
+# Computational techniques for disaster scenario selection
 
-Sena Mursel, Daniel Conus, Wei-Min Huang, Manuel Miranda, and Paolo Bocchini. Journal target: *Applied Mathematics and Computation*.
+Sena Mursel, Noyonica Chatterjee, Daniel Conus, Wei-Min Huang, Manuel Miranda, and Paolo Bocchini.
 
-Functional quantization (FQ) replaces a random field by a small weighted set of representative fields, and this repository reproduces the paper's clustering benchmark and seismic-hazard application from source code.
+Functional quantization (FQ) replaces a random field by a small weighted set of representative fields. This repository provides an executable research-code scaffold for new benchmark and seismic-quantizer runs. The surviving archive does **not** reproduce the paper's compiled numerical tables byte-for-byte; the limits are documented below.
 
 [![CI](https://github.com/noyo12394/Functional_Quantization_of_infinitedimensional_vernoi_tasslelations-/actions/workflows/ci.yml/badge.svg)](https://github.com/noyo12394/Functional_Quantization_of_infinitedimensional_vernoi_tasslelations-/actions/workflows/ci.yml) [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)](#) [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE) [![DOI pending](https://img.shields.io/badge/DOI-pending-lightgrey)](#)
 
 ![Pareto teaser](results/sample/figures/pareto_R4096.png)
+
+## Start here: all-in-one revision repository
+
+This branch consolidates the paper and its revision evidence in one reviewable location:
+
+| Location | Contents |
+|---|---|
+| [`paper/`](paper/) | Complete Overleaf-ready LaTeX, ASCE class/style, corrected bibliography, all 21 final figures, checked 61-page PDF, exact original source, and integration notes |
+| [`revision/`](revision/) | Sena's 14-item status audit, table CSVs, retained data, revision scripts, source notebook, seeds, and limitations |
+| [`fq/`](fq/) | Installable implementations for all 18 manuscript method labels |
+| [`applications/seismic_hazard/`](applications/seismic_hazard/) | Corrected HAZUS-MH, Abrahamson-Silva, spatial-correlation, simulation, and FQ-IDCVT code |
+| [`notebooks/`](notebooks/) | Guided benchmark, seismic, and add-a-method notebooks |
+| [`tests/`](tests/) | Algorithm, seismic coefficient, provenance, and workflow checks |
+| [`docs/`](docs/) | Background, algorithms, result interpretation, reproducibility, and meeting materials |
+
+The revision audit records **7 fully implemented requests, 7 partial requests with explicit evidence limits, and 0 omitted requests**. “Partial” usually means the original raw timing archive or corrected multi-seed high-fidelity seismic run was not available; those facts are not inferred or hidden.
 
 ## Visible sample results
 
@@ -26,9 +42,9 @@ The repository includes a lightweight pre-run sample under `results/sample/` so 
 
 ## What this repo contains
 
-The benchmark notebook tests 15 clustering methods across 8 resolutions measuring computational time (100 experiments each), sum of squared errors (SSE), and iterations to centroidal Voronoi tessellation (CVT), producing all paper figures. It includes exhaustive Lloyd, Elkan acceleration, Ward hierarchical clustering, one-pass nearest-neighbor methods, minibatch variants, random projection variants, and continuation methods.
+The package registers 18 clustering code paths for timing, sum-of-squared-error (SSE), and iteration experiments. The lightweight benchmark notebook executes four of them (`LX`, `LK`, `KN`, and `MB`); the command-line runner can invoke all registered paths for a new run. These are replacement experiments, not recovered paper artifacts.
 
-The seismic application applies the best method, FQ-IDCVT, to spatially correlated spectral acceleration ($S_a$) maps over a Southern California domain. It reproduces the exceedance-contour figures, autocorrelation figures, and accuracy table using Abrahamson and Silva (1997) ground-motion model (GMM) coefficients and Jayaram and Baker (2009) spatial correlation.
+The seismic package generates FQ-IDCVT quantizers and demonstration maps over a Southern California domain using the corrected Abrahamson and Silva (1997) coefficients and Jayaram and Baker (2009) spatial correlation. The separate `revision/` workflow contains the 18-method corrected one-seed Table 7 screening extension and its diagnostics; a corrected multi-seed high-fidelity replacement remains pending.
 
 ## Quick-start (5 commands)
 
@@ -40,7 +56,9 @@ pip install -e .
 jupyter lab notebooks/01_algorithm_benchmark.ipynb
 ```
 
-## End-to-end reproduction
+## Executable replacement-run workflow
+
+The commands in this section create a new result set on the current machine. They do not reconstruct the historical timing environment or certify agreement with the compiled manuscript tables.
 
 Run the lightweight checks first:
 
@@ -59,9 +77,17 @@ make sample
 Run paper-scale jobs when you are ready to spend the compute time:
 
 ```bash
-python scripts/run_benchmark.py --n_exp 100 --nsim 3000 --R 128 256 512 1024 2048 4096 8192 16384 --methods LX LE HT KN LK HK MB ANN-FQ RP-ANN-FQ KD-ANN-FQ MR-FQ CE-LE CE-MB SVD-CE-LE RP-CE-LE --results results/runtime/benchmark_full
-python scripts/run_seismic.py --N 50 200 --max_iter 150 --out results/runtime/seismic_full
+python scripts/run_benchmark.py --n_exp 100 --nsim 3000 --n-quanta 50 --max-iter 20 --tol 1e-4 --data-seed 0 --seed-start 0 --R 128 256 512 1024 2048 4096 8192 16384 --methods LX LE LK HT KN KM EM/GMM ANN-FQ RP-ANN-FQ KD-ANN-FQ MB HK MR-FQ Ultra-Fast CE-LE CE-MB SVD-CE-LE RP-CE-LE --results results/runtime/benchmark_full
+python scripts/run_seismic.py --N 50 200 --max_iter 150 --tol 1e-4 --nsim-factor 100 --npsim-factor 1000 --seed-base 42 --out results/runtime/seismic_full
 ```
+
+### Paper artifact map
+
+- **Table 2 (mean timings): replacement scaffold only.** The benchmark command writes `master_summary.csv` with arithmetic means and sample standard deviations plus `run_metadata.json`. The manuscript values cannot be recovered because the original timing archive, exact machine, and seed list were not retained.
+- **Table 5 (time–quality ranking): reviewed table retained, replacement assembly partial.** `revision/data/table5_compiled.csv` contains the corrected manuscript table. Benchmark checkpoints retain SSE values and `fq.analysis.relative_distortion` derives paired RD values, but the historical raw run is not recoverable.
+- **Table 7 (seismic comparison): screening extension retained, full replacement pending.** `revision/data/table7_corrected_screening.csv` and the revision scripts reproduce the corrected one-seed extension. The archived high-fidelity panel predates the Abrahamson–Silva correction and still requires a corrected multi-seed rerun.
+
+Every new command-line run writes a machine-readable `run_metadata.json` containing hardware, Python and library versions, Git revision, thread settings and loaded thread pools, full configuration, and seeds. See [docs/reproducibility.md](docs/reproducibility.md) for a single-thread example and limitations.
 
 See [docs/reproducibility.md](docs/reproducibility.md) for the full clean-clone workflow, compute notes, and artifact policy.
 
@@ -74,6 +100,8 @@ See [docs/reproducibility.md](docs/reproducibility.md) for the full clean-clone 
 | LE | Lloyd + Elkan triangle inequality | 2.2.2 | O(N_sim · N · R + N² · R · n_iter) | Yes | No |
 | HT | Agglomerative hierarchical (Ward) | 2.2.3 | O((N_sim − N)² · R) | No | No |
 | KN | Exhaustive k-NN one-pass | 2.2.5 | O(N_sim · N · R) | No | No |
+| KM | Standard k-means++ | — | O(N_sim · N · R · n_iter) | Yes | No |
+| EM/GMM | Diagonal-covariance Gaussian mixture | — | O(N_sim · N · R · n_iter) | No | No |
 | LK | Lloyd with k-means++ init | 2.2.7 | O(N_sim · N · R · n_iter) | Yes | Yes (hybrid) |
 | HK | Hierarchical-init → Lloyd refine | — | O((N_sim−N)²·R + N_sim·N·R·n_iter) | Yes | Yes |
 | MB | MiniBatch k-means | — | O(N_sim · N · R) | Approx | No |
@@ -81,13 +109,15 @@ See [docs/reproducibility.md](docs/reproducibility.md) for the full clean-clone 
 | RP-ANN-FQ | Random Projection + ANN | — | O(N_sim · R · d + N_sim · N · d) | No | Yes |
 | KD-ANN-FQ | KDTree ANN one-pass | — | O(N_sim · N · R) | No | No |
 | MR-FQ | Multi-resolution FQ | — | O(N_sim·N·R_coarse + N_sim·N·R·n_fine) | Yes | Yes |
+| Ultra-Fast | Random projection + MiniBatch | — | O(N_sim·R·d + N_sim·N·d·n_iter) | Approx | Yes |
 | CE-LE | Continuation Elkan across R | — | O(N_sim · N · R · n_iter) warm | Yes | Yes |
 | CE-MB | Continuation MiniBatch across R | — | O(N_sim · N · R) warm | Approx | Yes |
 | SVD-CE-LE | TruncatedSVD + Elkan refine | — | O(N_sim · p · R + N_sim · N · R · 2) | Yes | Yes |
 | RP-CE-LE | Random Projection + Continuation Elkan | — | O(N_sim · R · d + N_sim · N · d · n_iter) | Yes | Yes |
 
+The method labels mirror the intended paper variants, but they should not be treated as validation of algorithmic equivalence. In particular, the current runner does not transfer centers between resolutions, so code paths labelled `CE-*` do not yet perform cross-resolution continuation.
 
-## Results overview
+## Sample-output interpretation
 
 **Figs. 3-4 (Relative Distortion):** Relative distortion (RD) measures the fractional SSE increase relative to LX at the same resolution and experiment seed. Lloyd-family methods such as LE, LK, HK, MR-FQ, and continuation methods are expected to match LX most closely because they iterate toward CVT states.
 
@@ -99,7 +129,7 @@ See [docs/reproducibility.md](docs/reproducibility.md) for the full clean-clone 
 
 **Fig. 9 (M1-M4 accuracy):** FQ-based iterative methods outperform one-pass methods on probability density function (PDF) and autocorrelation function (ACF) fidelity because their centroids better represent tassel means.
 
-**Seismic application:** FQ-IDCVT with N=200 achieves <0.01 max exceedance error vs 50,000-sample Monte Carlo simulation (MCS) in the paper-scale run.
+**Seismic application:** the committed gallery contains a small simulation-based contour for software inspection. The manuscript's `<0.01` maximum-exceedance-error statement has no retained supporting run in this repository and is not independently verified here.
 
 ## Adding a new algorithm
 
@@ -131,38 +161,25 @@ class MyMethod(FQAlgorithm):
 
 ## Data
 
-**Benchmark:** if `DATA_PATH` CSV is absent, a synthetic lognormal process is auto-generated from the paper's $S^1_{FF}(\omega)$ spectrum (Eq. 6) using `fq.data.synthesize_paper_data()`.
+**Benchmark:** the command-line runner always generates the documented synthetic fallback using `fq.data.synthesize_paper_data()`. A CSV loader is available for custom workflows, but the original input archive is not selected by the provided command.
 
 **Seismic:** all inputs are fully parameterised (fault coordinates, AS97 coefficients, J&B 2009 correlation length). No external data download needed.
 
 See [data/README.md](data/README.md) for where to place optional external CSV inputs and which result files should remain uncommitted.
 
-## Reproducing all paper figures
+## Figure and code coverage
 
-| Figure | Description | Notebook | Cell |
-|--------|-------------|----------|------|
-| Fig. 2 | Sample realizations & spectra | 01_algorithm_benchmark | §2 |
-| Fig. 3 | RD boxplots per R | 01_algorithm_benchmark | §5 / fig3 |
-| Fig. 4 | Mean RD trend vs R | 01_algorithm_benchmark | §5 / fig4 |
-| Fig. 5 | Time boxplots per R | 01_algorithm_benchmark | §5 / combined |
-| Fig. 6 | Mean time vs R | 01_algorithm_benchmark | §5 / fig6 |
-| Fig. 7 | Analytical vs numerical | 01_algorithm_benchmark | §5 / fig7 |
-| Fig. 8 | Iterations to CVT | 01_algorithm_benchmark | §5 / fig8 |
-| Fig. 9 | M1-M4 accuracy | 01_algorithm_benchmark | §5 / fig9 |
-| Fig. 2.8 | 3-D Sa surfaces | 02_seismic_hazard | §9 |
-| Fig. 2.9-2.11 | Exceedance contour maps | 02_seismic_hazard | §10 |
-| Fig. 2.12 | Autocorrelation surfaces | 02_seismic_hazard | §11 |
-| Fig. 2.13 | ACF error surface | 02_seismic_hazard | §11 |
-| Fig. 2.14 | N=50 exceedance | 02_seismic_hazard | §12 |
+All 21 figures used by the revised LaTeX are committed under `paper/Final Figures/`. The original benchmark plotting package and lightweight examples remain under `fq/`, `scripts/`, and `results/sample/`. The additional revision workflow under `revision/scripts/` regenerates the M1/M3 Pareto panels, corrected seismic screen and diagnostics, scaling projection, corrected core seismic figures, memory profile, and legacy Fig. 12 label repair.
+
+Some older benchmark figures are retained final artifacts because the exact historical raw-run archive was not supplied. Their presence in `paper/` is not a claim that the public runner recreates those historical numbers.
 
 ## Citation
 
 ```bibtex
-@article{mursel2024fq,
-  title   = {Different clustering algorithms for the functional quantization of random fields},
-  author  = {Mursel, Sena and Conus, Daniel and Huang, Wei-Min and Miranda, Manuel and Bocchini, Paolo},
-  journal = {Applied Mathematics and Computation},
-  year    = {2024},
-  note    = {Preprint submitted October 2023}
+@article{mursel2026computational,
+  title  = {Computational techniques for disaster scenario selection},
+  author = {Mursel, Sena and Chatterjee, Noyonica and Conus, Daniel and Huang, Wei-Min and Miranda, Manuel and Bocchini, Paolo},
+  year   = {2026},
+  note   = {Manuscript in revision}
 }
 ```

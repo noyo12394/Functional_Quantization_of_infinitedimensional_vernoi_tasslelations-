@@ -1,0 +1,13 @@
+{
+  "N_quanta": 50,
+  "N_sim_training": 1000,
+  "N_mc_reference": 3000,
+  "R_GRID": 1116,
+  "training_seed": 20260817,
+  "reference_seed": 20260818,
+  "method_seed_rule": "20260900 + zero_based_method_index",
+  "quantizer_sensitivity_seed_rule": "20261000 + N",
+  "ground_motion_model": "corrected_piecewise_AS97",
+  "ultra_fast_implementation": "GaussianRandomProjection(d=64) + MiniBatchKMeans(B=512,max_iter=40,n_init=1); full-space centroid reconstruction",
+  "timing_scope": "end-to-end fit_method branch including projection and reconstruction"
+}

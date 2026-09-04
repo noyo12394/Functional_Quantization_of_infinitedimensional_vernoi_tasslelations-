@@ -1,4 +1,6 @@
-# Results Guide
+# Sample Results Guide
+
+The committed figures are lightweight software checks. They illustrate plotting conventions but are not retained manuscript measurements and must not be used to verify numerical claims in Tables 2, 5, or 7.
 
 Fig. 2 shows representative synthetic random-field realizations and their spectrum-driven structure.
 

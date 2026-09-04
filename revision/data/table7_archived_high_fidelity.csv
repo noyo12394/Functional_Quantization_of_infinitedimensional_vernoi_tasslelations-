@@ -1,0 +1,6 @@
+method,rd_vs_lx_pct,lloyd_iters,empty_quanta,variance_captured_pct,max_exceedance_error,cov_pattern_r
+LX,0.00,42,7,27.5,0.213,0.807
+LE,-0.05,34,0,27.4,0.218,0.812
+LK,0.01,32,0,27.5,0.220,0.821
+MB,2.82,4,87,25.5,0.227,0.787
+MR-FQ,-0.13,5,0,27.8,0.221,0.816
