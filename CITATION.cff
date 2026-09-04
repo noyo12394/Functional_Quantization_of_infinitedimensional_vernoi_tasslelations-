@@ -1,12 +1,14 @@
 cff-version: 1.2.0
-title: Different clustering algorithms for the functional quantization of random fields
+title: Computational techniques for disaster scenario selection
 message: If you use this repository, please cite the associated paper.
 type: software
-version: 0.1.0
-date-released: 2024-10-01
+version: 0.2.0
+date-released: 2026-09-04
 authors:
   - family-names: Mursel
     given-names: Sena
+  - family-names: Chatterjee
+    given-names: Noyonica
   - family-names: Conus
     given-names: Daniel
   - family-names: Huang
@@ -17,4 +19,4 @@ authors:
     given-names: Paolo
 license: MIT
 repository-code: https://github.com/noyo12394/Functional_Quantization_of_infinitedimensional_vernoi_tasslelations-
-abstract: Reproducible code for clustering algorithms used in functional quantization of random fields.
+abstract: Code, manuscript sources, revision evidence, and documented replacement workflows for functional quantization of random fields and seismic hazard maps.

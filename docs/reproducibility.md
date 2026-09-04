@@ -7,10 +7,10 @@ This guide describes how to execute new benchmark and seismic-quantizer runs fro
 | Artifact | Current status |
 |---|---|
 | Table 2 | A new 15-path timing summary can be generated. Historical values and their exact environment are unrecoverable. Per-method timing boundaries also require validation before replacement values are compared scientifically. |
-| Table 5 | Per-run SSE checkpoints and an RD utility exist. The published ranking/table assembly is not implemented or committed. |
-| Table 7 | Not rebuildable end-to-end. The repository generates FQ-IDCVT quantizers only; it lacks the multi-method run, MCS reference, error calculations, and table exporter. |
+| Table 5 | The reviewed manuscript table is retained in `revision/data/table5_compiled.csv`; new-run SSE checkpoints and an RD utility exist. The historical raw run remains unavailable. |
+| Table 7 | The corrected one-seed screening extension is retained and regenerable under `revision/`; the archived high-fidelity panel is not rebuildable end-to-end and predates the AS97 correction. |
 
-The registry contains 15 code paths, not the 18 methods referenced in the revision request, and it has no Ultra-Fast CVT implementation. Although the `CE-*` classes advertise warm-start support, the current runner does not transfer centers between resolutions. Treat these implementations as research scaffolding until each path is validated against the authors' source algorithms.
+The registry contains all 18 manuscript method labels, including KM, diagonal EM/GMM, and the retained random-projection plus MiniBatch definition of Ultra-Fast. Although the `CE-*` classes advertise warm-start support, the current benchmark runner does not transfer centers between resolutions. Treat replacement-run implementations as research scaffolding until each path is validated against the authors' source algorithms.
 
 ## 1. Create the environment
 
@@ -84,7 +84,7 @@ python scripts/run_benchmark.py \
   --data-seed 0 \
   --seed-start 0 \
   --R 128 256 512 1024 2048 4096 8192 16384 \
-  --methods LX LE HT KN LK HK MB ANN-FQ RP-ANN-FQ KD-ANN-FQ MR-FQ CE-LE CE-MB SVD-CE-LE RP-CE-LE \
+  --methods LX LE LK HT KN KM EM/GMM ANN-FQ RP-ANN-FQ KD-ANN-FQ MB HK MR-FQ Ultra-Fast CE-LE CE-MB SVD-CE-LE RP-CE-LE \
   --results results/runtime/benchmark_full
 ```
 
@@ -112,9 +112,13 @@ The seismic modules preserve the domain-specific corrections used by the project
 - The quantizer sizes are `N = 50` and `N = 200`.
 - Contour figures use latitude/longitude axes for map interpretation.
 
-The command writes quantizer `.npz` files and `run_metadata.json`. It does **not** reproduce Table 7: no Monte Carlo reference, exceedance-error computation, alternative seismic methods, or table export is present. The corrected Abrahamson-Silva magnitude branch changes simulated events above `M=6.4`, so prior seismic outputs must not be mixed with new ones.
+The command writes quantizer `.npz` files and `run_metadata.json`; by itself it does **not** reproduce Table 7. The separate `revision/scripts/run_revision_analyses.py --targets seismic` workflow runs the corrected 18-method one-seed screening, Monte Carlo reference, exceedance-error calculation, and exports the revised screening data. That screening is not a replacement for the archived multi-seed high-fidelity panel. The corrected Abrahamson-Silva magnitude branch changes simulated events above `M=6.4`, so prior seismic outputs must not be mixed with new ones.
 
-## 7. Artifact policy
+## 7. Audit and regenerate revision artifacts
+
+The final Overleaf source, all 21 figures, manuscript-transcribed tables, retained notebook, new-screening CSVs, and revision-specific scripts are under `paper/` and `revision/`. Start with `revision/README.md` and `revision/REVISION_AUDIT.md`. These directories preserve both the usable artifacts and the evidence limitations instead of presenting replacement runs as recovered historical runs.
+
+## 8. Artifact policy
 
 Commit:
 

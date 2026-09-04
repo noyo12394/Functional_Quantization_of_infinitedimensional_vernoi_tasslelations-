@@ -1,0 +1,1674 @@
+\documentclass[Journal,letterpaper,InsideFigs]{ascelike-new}
+\WarningFilter{caption}{Unknown document class}
+%% Please choose the appropriate document class option:
+% "Journal" produces double-spaced manuscripts for ASCE journals.
+% "NewProceedings" produces single-spaced manuscripts for ASCE conference proceedings.
+% "Proceedings" produces older-style single-spaced manuscripts for ASCE conference proceedings. 
+%
+%% For more details and options, please see the notes in the ascelike-new.cls file.
+
+% Some useful packages...
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{natbib}
+\usepackage[style=base,figurename=Fig.,labelfont=bf,labelsep=period]{caption}
+\usepackage{subcaption}
+\usepackage{amsmath}
+%\usepackage{amsfonts}
+%\usepackage{amssymb}
+%\usepackage{amsbsy}
+\usepackage{newtxtext,newtxmath}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,citecolor=red,linkcolor=black]{hyperref}
+%
+% Please add the first author's last name here for the footer:
+\NameTag{Mursel et al., \today}
+% Note that this is not displayed if the NoPageNumbers option is used
+% in the documentclass declaration.
+%
+\begin{document}
+
+% You will need to make the title all-caps
+\title{Computational techniques for disaster scenario selection}
+
+\author[1,2]{Sena Mursel}
+\author[2]{Noyonica Chatterjee}
+\author[2,3]{Daniel Conus}
+\author[3]{Wei-Min Huang}
+\author[4]{Manuel Miranda}
+\author[1,2]{Paolo Bocchini}
+
+
+\affil[1]{Department of Civil and Environmental Engineering, Lehigh University, Bethlehem, PA}
+\affil[2]{Center for Catastrophe Modeling and Resilience, Lehigh University}
+\affil[3]{Department of Mathematics, Lehigh University, Bethlehem, PA}
+\affil[4]{Department of Engineering, Hofstra University, Hempstead, NY}
+
+
+\maketitle
+
+% Please include an abstract:
+
+\begin{abstract}
+This paper investigates computational algorithms for Hazard Quantization (HQ), a framework that treats regional intensity measure (IM) maps as two-dimensional non-Gaussian random fields and applies Functional Quantization by Infinite-Dimensional Centroidal Voronoi Tessellation (FQ-IDCVT) to generate an optimal, weighted set of representative maps capturing both marginal hazard and spatial correlation. 
+The central computational bottleneck of HQ is the iterative Lloyd clustering loop.
+Eighteen algorithm configurations are evaluated as drop-in replacements or accelerators for this loop: Lloyd exhaustive search (LX), Lloyd--Elkan (LE), hierarchical classification trees (HT), exhaustive k-nearest neighbor (KN), k-means with k-means++ initialization (KM), expectation--maximization with Gaussian mixture models (EM/GMM), the hybrid LK technique, approximate nearest-neighbor CVT via Ball Tree (ANN-FQ), random-projection ANN (RP-ANN-FQ), KD-tree ANN (KD-ANN-FQ), MiniBatch k-means (MB), hierarchical k-means (HK), multi-resolution FQ (MR-FQ), Ultra-Fast CVT, and four continuation-enhanced variants (CE-LE, CE-MB, SVD-CE-LE, and RP-CE-LE). 
+Algorithms are assessed across two complementary test beds: a controlled 1D stationary Gaussian sample ensemble, using the first $N_\text{sim}=3{,}000$ realizations and interpolating the same samples across multiple discretization levels; and a seismic ground-motion application, where spatially correlated lognormal $S_a$ maps are generated from the Abrahamson--Silva (1997) attenuation model plus a correlated Gaussian intra-event residual in log space.
+The results show that continuation-enhanced Lloyd methods substantially reduce the cost of CVT-quality solutions, while single-pass and projection-based methods provide the fastest approximate alternatives when exact CVT optimality is not required.
+Practical guidelines for HQ algorithm selection are provided.
+ 
+\vspace{6pt}
+\noindent\textbf{Keywords:} hazard quantization; functional quantization; Centroidal Voronoi Tessellation; clustering algorithms; seismic intensity maps; spatial correlation; random fields; k-nearest neighbor; MiniBatch k-means; random projection.
+ 
+\end{abstract}
+
+
+\section{Practical Applications}
+ 
+Probabilistic risk assessment for spatially distributed infrastructure systems--- including bridge networks, pipeline systems, and building portfolios---requires
+simultaneous knowledge of ground-motion or wind-speed intensity measures at all sites in a region, not merely at isolated locations.
+A single earthquake or windstorm event produces a spatially varying field of hazard intensities: sites near the fault or storm center may experience intensities an
+order of magnitude larger than those at the periphery, and the spatial correlation of these intensities governs the likelihood of simultaneous failure at multiple
+spatially distributed components.
+Ignoring this spatial structure, or approximating it incorrectly, can lead to substantial errors in network-level fragility and loss estimates
+\citep{christou2018effective,Christou2016}.
+ 
+Hazard Quantization (HQ) addresses this need by distilling a potentially unlimited set of synthetic intensity measure (IM) maps---each representing one possible realization of the regional hazard field---into a compact, optimally weighted set of representative scenario maps.
+This scenario set can then be used as the input to a suite of deterministic structural and network analyses, replacing the prohibitively large full ensemble.
+The computational feasibility of HQ for high-resolution regional analyses depends critically on the efficiency of the underlying clustering algorithm used to construct the scenario set.
+ 
+This paper shows that in the tested benchmarks algorithm choice alone can reduce HQ runtime by nearly two orders of magnitude with negligible loss of accuracy .
+Emergency managers and infrastructure operators who need rapid scenario-based assessments following a major seismic event, as well as loss-modeling practitioners
+conducting large-scale regional risk studies, can use the practical selection guide developed here to match algorithm complexity to their available computational
+resources.
+The guidelines accommodate a wide spectrum of use cases, from real-time applications where only seconds are available for scenario identification, to offline regional
+studies where higher accuracy is worth the additional computational investment.
+The result is a framework that makes rigorous, probabilistically consistent multi-hazard analysis feasible across a broad range of practical settings.
+ 
+
+
+
+\section{Introduction}
+
+Over nearly two decades, researchers' interest in quantifying uncertainty in engineering systems has grown substantially \citep{gawlikowski2023survey}.
+Probabilistic models are increasingly used in real-world engineering applications, but their adoption requires continuous improvement in the effectiveness and efficiency of probabilistic computing approaches \citep{moller2008}.
+In applications where simulation-based approaches are necessary, computational methodologies must be not only accurate but also computationally tractable \citep{jayaram2010}.
+This requirement is driven by two essential factors: the large scale of regional infrastructure problems and the limited number of simulations that can be run within available computational budgets for accurate  representation of uncertainty \citep{sudret2008}.
+Image processing, geospatial analysis, and critically regional hazard assessment are domains where achieving the compromise between probabilistic accuracy and
+computational efficiency remains an active and important research challenge.
+ 
+Monte Carlo Simulation (MCS) is the most general probabilistic framework for engineering uncertainty quantification \citep{bergman1997state}.
+MCS can represent virtually any random function without restrictions on distributional form, spatial correlation structure, or non-stationarity.
+Its primary limitation, however, is the large number of deterministic model evaluations required to achieve statistical convergence, which becomes prohibitive
+when each evaluation involves nonlinear finite element analysis, high-fidelity fluid-structure interaction simulation, or regional network reliability assessment.
+Even when the available sample size is constrained to 50--1000 realizations, a probabilistic sample-reduction strategy is needed to capture the realization space as effectively as possible.
+ 
+Several techniques have been developed to represent random functions with a reduced number of representative samples more effectively than plain MCS.
+Karhunen--Lo\`{e}ve (KL) expansion methods \citep{stefanou2007assessment} and polynomial chaos expansions (PCE) \citep{blatman2010adaptive} provide optimal linear representations in terms of orthogonal eigenfunctions or polynomials, respectively.
+Both are well-suited to Gaussian processes but require significant adaptation for non-Gaussian fields \citep{field2004accuracy}, which are the norm in geophysical and geotechnical applications.
+Stochastic Reduced-Order Models (SROM) \citep{grigoriu2009reduced} formulate an optimization problem in which the objective function quantifies the discrepancy between the statistics of the reduced model and the target random function.
+SROM has been applied to linear and nonlinear structural dynamic systems and to uncertain eigenvalue problems, but it minimizes discrepancies in selected low-order statistics rather than seeking optimality over the entire function space, a distinction that becomes important for hazard applications where the spatial correlation structure must be preserved globally, not just in its first few moments.
+ 
+Functional Quantization (FQ) provides a mean-square optimal approximation of a random function using a small, weighted set of representative samples, i.e.,  quanta, without any parametric distributional assumption, making it directly applicable to non-Gaussian, non-stationary problems \citep{miranda2015versatile}.
+The method is closely related to vector quantization in signal processing but operates in the infinite-dimensional space of square-integrable functions $L^2(\Xi)$, making it particularly well-suited to the representation of spatially correlated random fields over continuous domains.
+In particular, the methodology known as Functional Quantization by Infinite-Dimensional Centroidal Voronoi Tessellation (FQ-IDCVT) \citep{miranda2015versatile} has been demonstrated on one-dimensional Gaussian and
+non-Gaussian processes, on multi-dimensional non-Gaussian fields \citep{Christou2016}, on ground motion record selection \citep{mursel2023sampling}, and on spatially correlated seismic IM maps within the Hazard Quantization (HQ) framework \citep{christou2018effective}.
+ 
+The central computational bottleneck of FQ-IDCVT is the iterative Lloyd clustering loop \citep{Lloyd1982}.
+In its standard form, each iteration requires computing the $L^2$ distance between every realization and every quantum, at a cost that scales as $\mathcal{O}(N_\text{sim}\cdot N\cdot R\cdot n_\text{iter})$, where $N_\text{sim}$ is the number of simulated realizations, $N$ is the quantizer
+size, $R$ is the discretization resolution, and $n_\text{iter}$ is the number of iterations to convergence.
+For high-resolution regional analyses, where $R$ may be on the order of $10^3$ to $10^4$ and $N_\text{sim}$ may exceed $10^3$, this cost is prohibitive.
+\citet{Christou2016} explicitly documented this computational challenge for two-dimensional fields, noting that setting $N_\text{sim}>100N$ becomes
+computationally very expensive, and recommended running the bulk of iterations with a moderate $N_\text{sim}$ before a single high-$N_\text{sim}$ refinement iteration.
+An earlier, shorter version of this study evaluated
+five algorithms and confirmed that algorithm choice alone can reduce runtime by nearly two orders of magnitude \citep{fiorilloacomparison}.
+ 
+The main contributions of this paper are therefore: (1) the first comprehensive comparison of clustering algorithms as drop-in replacements for the Lloyd loop in FQ-IDCVT, covering exact, approximate, and scalable methods across eight resolution levels; (2) the composite time--quality trade-off scoring framework that enables simultaneous evaluation of speed and accuracy; (3)  identification of KN as the best composite performer overall and CE-LE as the fastest method among those achieving strict CVT; and (4) practical algorithm selection guidelines for both Functional Quantization and Hazard Quantization applications.
+
+% ============================================================
+\section{Background}
+\label{sec:background}
+% ============================================================
+ 
+\subsection{Multi-Dimensional Functional Quantization by IDCVT} \label{sec:fqidcvt}
+ 
+Functional Quantization (FQ) aims to approximate the probabilistic description of a random function $F(\xi)$ defined on a domain $\Xi$ using a finite set of $N$ weighted representative samples $\{f_i,p_i\}_{i=1}^{N}$, called quanta and their associated probability masses (weights).
+The goal, formalized by \citet{miranda2015versatile}, is to find the quantizer that minimizes the mean-square distortion between $F$ and its approximation $F_N$, where
+$F_N$ takes exactly $N$ possible values in the space of square-integrable functions $L^2(\Xi)$:
+\begin{equation}\label{eq:fn_approx}
+    F_N(\xi,\omega) = \sum_{i=1}^{N}f_i(\xi)\cdot\mathbf{1}_{\Omega_i}(\omega),
+\end{equation}
+where $\{f_i\}_{i=1}^{N}$ are the quanta, $\{\Omega_i\}_{i=1}^{N}$ is a partition
+of the sample space $\Omega$, and $\mathbf{1}_{\Omega_i}$ is the indicator function
+of the event $\Omega_i$ \citep{Christou2016}.
+The implementation is based on the Infinite-Dimensional Centroidal Voronoi Tessellation (IDCVT), which extends the classical CVT of finite-dimensional Euclidean spaces to the Hilbert space $L^2(\Xi)$, building on Lloyd's algorithm \citep{Lloyd1982}.
+ 
+The multi-dimensional FQ-IDCVT algorithm for a two-dimensional random field $F(\xi_1,\xi_2)$ is illustrated in Fig.~\ref{fig:flowchart} and proceeds as
+follows \citep{miranda2015versatile,Christou2016}:
+\begin{enumerate}
+    \item \textit{Initialize}: Let $F_i(\xi_1,\xi_2)$ be the $i$th two-dimensional
+    (2D) random field realization, and let $f^{(0)}(\xi_1,\xi_2)$ be the initial
+    set of $N$ quanta randomly selected from the $N_\text{sim}$ samples.
+ 
+    \item \textit{Assign}: Compute the $L^2$ distances between each realization
+    $\{F_i(\xi_1,\xi_2)\}_{i=1}^{N_\text{sim}}$ and each quantum
+    $\{f_j(\xi_1,\xi_2)\}_{j=1}^{N}$:
+    \begin{equation}\label{eq:l2dist}
+        d_{ij}^n = \sqrt{\|F_i(\xi_1,\xi_2)-f_j(\xi_1,\xi_2)\|^2},
+    \end{equation}
+    where $d_{ij}^n$ is the $L^2$ distance between the $i$th realization and the
+    $j$th quantum at iteration $n$.
+    Find the minimum $d_{ij}^n$ for each realization and assign $F_i(\xi_1,\xi_2)$
+    to the tassel (Voronoi cell) $V_j$ of its nearest quantum.
+ 
+    \item \textit{Update}: Compute the centroid of each tassel $\{V_j\}_{j=1}^{N}$
+    by averaging the realizations assigned to it, and set the centroid as the new
+    quantum:
+    \begin{equation}\label{eq:centroid}
+        f_j(\xi_1,\xi_2) = \frac{1}{N_j}\sum_{k=1}^{N_j}F_k(\xi_1,\xi_2),
+    \end{equation}
+    where $F_k(\xi_1,\xi_2)$ denotes each realization belonging to tassel $V_j$ and
+    $N_j$ is the number of realizations assigned to that tassel.
+ 
+    \item \textit{Check convergence}: Compute the distortion as the mean-square
+    error over all tassels:
+    \begin{equation}\label{eq:distortion}
+        \Delta = \sum_{j=1}^{N}\sum_{k:\,F_k\in V_j}
+        \|F_k(\xi_1,\xi_2)-f_j(\xi_1,\xi_2)\|^2.
+    \end{equation}
+    If the relative change in distortion, $|\Delta^{(t-1)} - \Delta^{(t)}| /
+\max(\Delta^{(t-1)}, \epsilon_0) < \varepsilon$ (with $\varepsilon = 10^{-4}$), or
+$n_{\text{iter}} = 20$ is reached, stop; otherwise, return to Step 2.
+ 
+    \item \textit{Compute weights}: After convergence, assign probability mass to
+    each quantum proportional to its tassel size:
+    \begin{equation}\label{eq:weights}
+        p_j = \frac{N_j}{N_\text{sim}}, \quad j = 1,\ldots,N.
+    \end{equation}
+\end{enumerate}
+ 
+The algorithm yields a set of quanta $\{f_j\}_{j=1}^{N}$ with associated probability masses $\{p_j\}_{j=1}^{N}$ satisfying $\sum_j p_j = 1$.
+This quantizer is optimal in the mean-square sense: the distortion $\Delta$ in Eq.~\eqref{eq:distortion} is minimized among all $N$-point representations of the
+random function \citep{miranda2015versatile}.
+The algorithm has been successfully extended to multi-dimensional, non-Gaussian, and non-stationary problems \citep{Christou2016,christou2018effective}, and its
+versatility makes it among the most general approaches for probabilistic sample reduction.
+ 
+The term realization throughout this paper refers to a single simulated sample of the random function, while quantum (plural: quanta) denotes a member of the reduced set of $N$ representative samples that collectively
+represent the entire ensemble---the reduced-order probabilistic representation.
+ 
+% ------ Figure: flowchart ------
+\begin{figure}[]
+    \centering
+    \includegraphics[width=0.70\textwidth]{Final Figures/fq_idcvt_flowchart.pdf}
+    \caption{Flowchart of the multidimensional FQ-IDCVT algorithm, showing inputs    (quantizer size $N$, number of samples $N_\text{sim}$, probabilistic description of the random field, initial quanta), the iterative Lloyd loop (distance    computation, tassel assignment, centroid update, convergence check), and outputs (optimal $N$ representative samples with associated probability masses $p_i$).}
+    \label{fig:flowchart}
+\end{figure}
+ 
+\subsection{Hazard Quantization Framework}
+\label{sec:hq}
+ 
+Hazard Quantization (HQ) \citep{christou2018effective} extends the FQ-IDCVT framework---whose multi-dimensional foundation was established in \citet{Christou2016}
+---to the two-dimensional setting of regional seismic intensity measure (IM) maps.
+In regional risk assessment of spatially distributed infrastructure (bridge networks, pipeline systems, building portfolios), the relevant uncertain quantity is not a scalar IM value at one site but a complete spatial field of IMs---one value at each site in the region---evaluated simultaneously.
+Such a field constitutes a two-dimensional non-Gaussian random field, and HQ treats it as such.
+ 
+Given $N_\text{sim}$ synthetic IM map realizations $\{F_i(\xi_1,\xi_2)\}$, the FQ-IDCVT algorithm described above is applied directly in the two-dimensional
+spatial domain.
+The $L^2$ distance between two IM maps is the spatially integrated squared difference in log-intensity over the entire region, so that maps with similar spatial patterns
+of shaking are assigned to the same quantum regardless of their absolute levels.
+The output is a compact, optimally weighted set of $N$ representative IM maps (scenario maps) whose ensemble reproduces both the marginal hazard distribution at
+each site and the spatial correlation between sites \citep{christou2018effective}.
+ 
+This scenario set is then used in lieu of the full $N_\text{sim}$ maps for network reliability analysis or loss estimation, reducing the required number of deterministic structural analyses by several orders of magnitude.
+For example, if $N_\text{sim}=10{,}000$ and $N=200$, the HQ framework reduces the required structural evaluations by a factor of 50 while preserving the probabilistic
+content of the full ensemble.
+The probability masses $\{p_j\}_{j=1}^{N}$ serve as weights in weighted-average estimators of any functional of the response, including failure probabilities,
+expected losses, and fragility curves.
+ 
+\subsection{The Central Computational Bottleneck}
+\label{sec:bottleneck}
+ 
+The dominant computational cost of FQ-IDCVT is the iterative Lloyd clustering loop (Steps~2--3 above).
+In its standard form---Lloyd's algorithm with exhaustive search (LX)---each iteration requires computing the $L^2$ distance between every realization and every quantum,
+at a cost of $\mathcal{O}(N_\text{sim}\cdot N\cdot R\cdot n_\text{iter})$, where $R$ is the discretization resolution (number of spatial grid points) and $n_\text{iter}$ is the number of iterations to convergence \citep{fiorilloacomparison}.
+ 
+For high-resolution regional analyses, both $R$ and $N_\text{sim}$ can be large.
+A seismic hazard analysis of a metropolitan area at $500\,\text{m}$ resolution over a $100\,\text{km}\times 100\,\text{km}$ domain yields $R=40{,}000$ spatial grid
+points; with $N_\text{sim}=5{,}000$ realizations and $N=200$ quanta, a single LX iteration requires $5{,}000\times 200\times 40{,}000 = 4\times 10^{10}$ floating-point operations.
+At a throughput of $10^9$ operations per second (a conservative estimate for unvectorized Python), this corresponds to approximately 40 seconds per iteration,
+or more than 10 minutes for a 20-iteration run---far too slow for operational use.
+ 
+This computational challenge is further compounded by the curse of dimensionality: because the random function $F$ is infinite-dimensional in principle, its effective
+dimensionality is governed by its correlation structure.
+Fields with short correlation lengths relative to the domain size require a larger quantizer size $N$ to achieve a given accuracy than fields with long correlation
+lengths, increasing both the number of quanta and the number of iterations required for convergence.
+As a result, the curse of dimensionality simultaneously inflates the $N$ and $n_\text{iter}$ factors in the LX complexity expression.
+ 
+Algorithm choice alone has been shown to reduce runtime by nearly two orders of magnitude with negligible accuracy loss \citep{fiorilloacomparison}.
+This paper demonstrates that this reduction extends to eighteen algorithm configurations spanning a wide range of computational strategies, and provides quantitative guidance for selecting the most appropriate algorithm for a given problem scale and accuracy requirement.
+
+% ============================================================
+\section{Clustering Algorithms}
+\label{sec:algorithms}
+% ============================================================
+ 
+The computational bottleneck of Functional Quantization by Infinite-Dimensional Centroidal Voronoi Tessellation (FQ-IDCVT) lies in the repeated realization-to-quantum assignment and centroid update operations required during optimization. 
+For large simulation ensembles and high-resolution random fields, the computational cost of this procedure can become prohibitive. 
+Consequently, several acceleration strategies have been proposed to improve computational efficiency while preserving quantization quality.
+The improvements considered in this work fall into five categories: (i) CVT-achieving iterative methods, (ii) non-CVT clustering methods, (iii) approximate nearest-neighbor methods, (iv) scalable multi-resolution methods, and (v) continuation-enhanced methods.
+ 
+\subsection{CVT-Achieving Iterative Methods}
+ 
+Conventional FQ algorithms seek to directly solve the centroidal Voronoi tessellation problem associated with FQ-IDCVT. 
+These methods provide the reference against which accelerated approaches are evaluated.
+ 
+\subsubsection{Lloyd's Algorithm with Exhaustive Search (LX)}
+LX is the baseline algorithm and benchmark for this study.
+It implements Lloyd's method \citep{Lloyd1982} by explicitly computing the $L^2$ distances between every realization and every quantum at each iteration, identifying the nearest quantum for each realization (Step~2 of Section~\ref{sec:fqidcvt}), and updating each quantum to the centroid of its tassel (Step~3).
+The process repeats until the distortion $\Delta$ defined in Eq.~\eqref{eq:distortion} satisfies the convergence criterion or $n_\text{iter}$ is reached.
+ 
+LX is the most straightforward and most accurate implementation of the FQ-IDCVT concept.
+Its primary drawback is computational cost: the exhaustive distance computation scales as $\mathcal{O}(N_\text{sim}\cdot N\cdot R\cdot n_\text{iter})$, which
+becomes prohibitive at high resolution.
+The initial quanta selection is entirely random, which causes the solution to vary depending on initialization.
+Despite this non-uniqueness, the distortion corresponds to many solutions that are very close to one another because local and global minima are in close proximity for well-behaved random functions.
+ 
+\subsubsection{Lloyd's Algorithm with Elkan's Acceleration (LE)}
+The Elkan algorithm \citep{Elkan2003} accelerates the exhaustive distance computation in LX by exploiting the triangle inequality to prune redundant distance
+evaluations.
+For any three points $F(\xi_1,\xi_2)$, $f_m$, and $f_n$ in $L^2(\Xi)$, the triangle inequality gives:
+\begin{equation}\label{eq:triangle}
+    \|F(\xi_1,\xi_2)-f_m\| \leq \|F(\xi_1,\xi_2)-f_n\| + \|f_n-f_m\|.
+\end{equation}
+In particular, if $\|F(\xi_1,\xi_2)-f_m\| \leq 0.5\cdot\|f_n-f_m\|$, then $\|F(\xi_1,\xi_2)-f_m\| \leq \|F(\xi_1,\xi_2)-f_n\|$ necessarily, so the distance
+to $f_n$ need not be computed.
+By maintaining upper bounds on $\|F-f_m\|$ and lower bounds on $\|F-f_n\|$ for all pairs, LE dramatically reduces the number of distance evaluations required per
+iteration, especially when $N$ or $R$ is large.
+ 
+The algorithm introduces an $\mathcal{O}(N^2\cdot R)$ preprocessing step to compute inter-quantum distances, giving total complexity $\mathcal{O}(N_\text{sim}\cdot N\cdot R + N^2\cdot R\cdot n_\text{iter})$.
+In practice, LE is modestly faster than LX at moderate to high resolutions (roughly 5–12\%, e.g. 0.7711 s vs. 0.8724 s at R = 16,384) while achieving the same CVT \citep{fiorilloacomparison}.
+For low resolutions, the benefit is marginal because establishing the triangle inequalities costs roughly the same as the saved distance computations.
+The LE algorithm is therefore the most accurate alternative to LX among CVT-achieving methods; however, it remains roughly an order of magnitude slower than
+KN at high resolutions.
+ 
+\subsubsection{Hybrid kN-Initialized Lloyd (LK)}
+LK combines two complementary strategies: it uses the KN method (Section~\ref{sec:kn}) to select a well-distributed set of initial quanta, then runs LX to convergence starting from these initial quanta.
+The pivotal change relative to LX lies in the initialization phase, where the KN method is used instead of relying on random selection.
+This strategic alteration leads to an immediate reduction in the number of iterations necessary to attain convergence, because Lloyd's algorithm is sensitive to
+initialization: a poor random start can lead to slow convergence or convergence to a poor local minimum.
+ 
+The KN method identifies initial centers by selecting a subset of $\min(N_\text{sim},4N)$ candidate realizations and choosing $N$ of them as initial quanta via the k-nearest-neighbor procedure.
+This provides centers that are well spread across the data space, because the KN procedure explicitly maximizes coverage rather than selecting uniformly at random.
+The total complexity of LK is the sum of its two stages:
+$\mathcal{O}(N_\text{sim}\cdot N\cdot R) + \mathcal{O}(N_\text{sim}\cdot N\cdot R\cdot n_\text{iter}^\text{LK})$, where $n_\text{iter}^\text{LK} < n_\text{iter}^\text{LX}$ because the better
+initialization reduces the required number of Lloyd iterations.
+LK achieves full CVT with the fewest Lloyd iterations to convergence among the CVT-achieving methods (per Fig. 6a), though its KN-based initialization overhead makes its total wall-clock time slightly higher than LE or LX at the resolutions tested here.
+It should be noted, however, that when LX achieves 100\% CVT, KN alone faces constraints in achieving CVT \citep{fiorilloacomparison}; the hybrid design
+specifically addresses this limitation by using KN only for initialization and relying on the Lloyd iterations for the CVT guarantee.
+ 
+\subsection{Non-CVT Clustering Methods}
+ 
+Methods in this category do not guarantee a CVT at convergence, meaning the quanta may not be the centroids of their associated Voronoi cells.
+As a consequence, the FQ-IDCVT mean-square optimality guarantee does not hold for these methods.
+They may, however, offer significant computational advantages for applications where the strict CVT property is not required---for example, when a good approximation
+to the optimal quantizer is sufficient for downstream risk estimation, or when computational time is severely constrained.
+ 
+\subsubsection{Hierarchical Classification Trees (HT)}
+Hierarchical clustering \citep{Larose2005} builds a tree of nested clusters by iteratively computing the proximities among all realizations.
+This study employs the agglomerative variant, which is more commonly used and less computationally demanding than the divisive approach \citep{Roux2018AAlgorithms,Sohil2022AnR}.
+The agglomerative approach constructs the tree bottom-up: it starts with $N_\text{sim}$ singleton clusters (each realization is its own cluster), and at each step creates a new cluster by joining the two nearest clusters based on the $L^2$ norm as the similarity metric.
+This process continues until $N$ clusters remain.
+The representative quantum for each cluster is set to the cluster centroid.
+ 
+The computational complexity is $\mathcal{O} (N_\text{sim}-N)^2\cdot R)$, reflecting the quadratic number of merging operations required for a complete classification into $N$ clusters.
+This quadratic scaling makes HT one of the most computationally expensive methods tested, particularly for large $N_\text{sim}$ and large $R$.
+Furthermore, HT does not achieve CVT; the quanta are centroids of hierarchically defined clusters that do not necessarily satisfy the Voronoi centroid condition; and it produces the highest distortion among all algorithms tested.
+Despite its popularity in general data mining contexts
+\citep{saxena2017,ezugwu2022,xu2015comprehensive}, HT is not competitive for FQ-scale problems.
+ 
+\subsubsection{Exhaustive k-Nearest Neighbor Search (KN)}
+\label{sec:kn}
+The KN method \citep{Arya1998} performs a single-pass assignment of realizations to quanta without any iterative refinement.
+A hypercube is used to designate the neighborhood in which a realization should be classified, and the hypercube grows until the initial $k=N$ quanta are enclosed.
+Concretely, an initial set of $N$ quanta is selected from a random subset of $\min(N_\text{sim},4N)$ realizations; a neighborhood is then identified for each
+realization, and based on the $L^2$ norm each realization is assigned to its nearest quantum.
+The probability mass of each quantum is computed as the fraction of realizations assigned to it.
+ 
+Because there is no iterative update of the quanta---they remain fixed at the initially selected realizations---KN does not achieve CVT.
+This makes KN extremely fast: $\mathcal{O}(N_\text{sim}\cdot N\cdot R)$ with a small prefactor, making it the fastest of all tested algorithms at every resolution level.
+The trade-off is a higher distortion compared to CVT-achieving methods, but this distortion decreases as $R$ increases (Fig.~\ref{fig:rd_mean}), suggesting that
+KN becomes relatively more competitive at high resolutions where the data space is more densely sampled.
+KN offers an attractive baseline whenever computational efficiency is prioritized over strict CVT optimality.
+ 
+\subsubsection{K-Means with k-Means++ Initialization (KM)}
+The standard k-means algorithm \citep{jain2010data} partitions realizations into $N$ clusters by iteratively assigning each realization to the nearest centroid and
+updating the centroids to be the mean of their cluster members.
+The centroids are referred to as the quanta, with $k$ equivalent to $N$.
+K-means is effective but is known to be sensitive to the initial selection of cluster centers.
+This study implements k-means with the k-means++ initialization strategy \citep{arthur2006k}, which selects initial centers with probability proportional to
+their squared $L^2$ distance from already-selected centers.
+This initialization provides a $\mathcal{O}(\log N)$-competitive approximation guarantee over random initialization, substantially reducing sensitivity to the
+starting configuration.
+ 
+The computational complexity is $\mathcal{O}(N_\text{sim}\cdot N\cdot R\cdot n_\text{iter})$, identical to LX, and the algorithm does not guarantee a CVT in the infinite-dimensional $L^2$ sense, because the fixed-point iteration may not satisfy the Voronoi condition exactly.
+In practice, KM accuracy is comparable to LX for moderate $N$ and $R$, but the lack of CVT guarantee means that the FQ-IDCVT optimality bound cannot be invoked.
+ 
+\subsubsection{Expectation-Maximization with Gaussian Mixture Models (EM/GMM)}
+Gaussian Mixture Models (GMMs) \citep{Fraley1998,Fraley2002} stand as powerful and
+widely used tools in probability modeling and clustering.
+They model the distribution of realizations as a weighted sum of $N$ multivariate Gaussian components, each characterized by a mean vector, covariance matrix, and
+mixture weight.
+Within this framework, the data is conceptualized as a combination of a limited number of Gaussian distributions, each endowed with unidentified parameters that are estimated iteratively.
+ 
+The EM algorithm alternates between two steps:
+\begin{itemize}
+    \item \textit{E-step}: compute the posterior probability (responsibility) that
+    each realization belongs to each Gaussian component, given the current parameter
+    estimates;
+    \item \textit{M-step}: update the component parameters---mean, covariance, and
+    mixture weight---to maximize the expected log-likelihood given the responsibilities
+    computed in the E-step.
+\end{itemize}
+The cluster representative (quantum) for each component is taken as its mean.
+Compared to k-means, EM/GMM is more flexible because it accommodates ellipsoidal cluster shapes through the component covariance matrices, and it provides a proper
+probabilistic interpretation of cluster membership rather than hard assignments.
+However, this flexibility comes at a significant computational cost: the covariance matrix computation per component requires $\mathcal{O}(N_\text{sim}\cdot R^2)$ for its construction and $\mathcal{O}(R^3)$ for inversion per iteration, giving total complexity $\mathcal{O}(N\cdot N_\text{sim}\cdot R^2 + N\cdot R^3)$ per iteration.
+EM/GMM is the slowest algorithm tested at all resolutions above $R=512$ and is not recommended for high-dimensional FQ problems.
+ 
+\subsection{Approximate Nearest-Neighbor Methods}
+ 
+Methods in this category use approximate nearest-neighbor (ANN) data structures to accelerate the realization-to-quantum assignment step (Step~2 of Section~\ref{sec:fqidcvt}), trading a small and controllable amount of accuracy for
+significant speed gains.
+The ANN paradigm is well-established in machine learning and computational geometry \citep{Arya1998,omohundro1989five,bentley1975multidimensional} but has not previously been systematically evaluated as a replacement for the Lloyd loop in the FQ context.
+ 
+\subsubsection{Ball Tree ANN (ANN-FQ)}
+ANN-FQ uses the Ball tree data structure \citep{omohundro1989five} to build a hierarchical partitioning of the quantum set, enabling approximate nearest-neighbor queries in $\mathcal{O}(\log N)$ time per realization rather than the $\mathcal{O}(N)$
+cost of exhaustive search.
+A Ball tree organizes data into nested hyperspheres (balls), so that a nearest-neighbor query can prune large portions of the quantum set by computing the distance to the bounding sphere of a subtree before exploring its interior.
+The algorithm selects $N$ initial centers from a subset of the $N_\text{sim}$ realizations via KN-style initialization, builds a Ball tree over these centers, and
+performs a single-pass assignment of all realizations to their approximate nearest center.
+No iterative refinement is performed.
+ 
+The overall complexity is $\mathcal{O}(N_\text{sim}\log N\cdot R)$ for the assignment step plus $\mathcal{O}(N\log N\cdot R)$ for tree construction.
+In the numerical experiments, ANN-FQ emerges as one of the fastest algorithms at high resolutions and provides excellent scalability.
+However, because it performs only a single pass without Lloyd refinement, it does not achieve CVT.
+The assignment errors introduced by the approximate search translate directly into a positive relative distortion relative to LX.
+At the resolutions and $N_{sim}$ tested here, the $O(N\log N \cdot R)$
+tree-construction cost is not negligible relative to the $O(N_{sim}\log N
+\cdot R)$ query cost, and this construction overhead — combined with reduced
+pruning efficiency at high effective dimensionality — explains why ANN-FQ is
+observed to be slower in wall-clock time than the analytical query-cost
+ranking of Fig.~\ref{fig:analytical_numerical} would suggest.
+ 
+\subsubsection{Random-Projection ANN (RP-ANN-FQ)}
+RP-ANN-FQ combines random projection with approximate nearest-neighbor search to reduce the effective dimensionality of the problem before the assignment step.
+A random projection matrix $P\in\mathbb{R}^{R\times d}$ (with $d\ll R$) is generated, where each entry is drawn from a standard Gaussian distribution scaled
+by $1/\sqrt{d}$.
+Both the realizations and the quanta are projected onto this $d$-dimensional subspace:
+\begin{equation}\label{eq:rp}
+    \tilde{F}_k = F_k P,\quad \tilde{f}_i = f_i P,\qquad
+    k=1,\ldots,N_\text{sim},\; i=1,\ldots,N.
+\end{equation}
+The nearest-quantum assignment is then performed in the projected space using Euclidean nearest-neighbor search, and the sum of squared errors (distortion) is computed in the original $R$-dimensional space for accuracy evaluation.
+ 
+The theoretical foundation for this approach is the Johnson--Lindenstrauss lemma \citep{larsen2017optimality}, which guarantees that with
+$d=\mathcal{O}(\log N_\text{sim}/\varepsilon^2)$, all pairwise $L^2$ distances are preserved within a multiplicative factor of $1\pm\varepsilon$ with high probability.
+This means that the nearest-quantum assignments made in the projected space are approximately correct in the original space, with a controllable error parameter
+$\varepsilon$.
+The complexity of RP-ANN-FQ is $\mathcal{O}(N_\text{sim}\cdot R\cdot d)$ for the projection step and
+$\mathcal{O}(N_\text{sim}\cdot N\cdot d)$ for assignment in the projected space.
+When $d\ll R$---for example, $d=64$ against $R=16{,}384$---this is substantially faster than LX.
+ 
+\subsubsection{KD-Tree ANN (KD-ANN-FQ)}
+KD-ANN-FQ uses a KD-tree \citep{bentley1975multidimensional} to partition the
+quantum space and perform fast nearest-neighbor queries.
+A KD-tree recursively partitions the $R$-dimensional quantum set along axis-aligned hyperplanes, alternating among dimensions, enabling nearest-neighbor queries with
+expected complexity $\mathcal{O}(\log N)$ per query in low to moderate dimensions.
+The algorithm initializes centers via KN-style subset selection, builds a KD-tree over the centers, and performs a single-pass assignment of realizations to their
+approximate nearest center.
+ 
+While KD-trees are highly efficient in low dimensions, their performance degrades as the intrinsic dimensionality of the data increases---the so-called curse of dimensionality for tree-based methods.
+In high-dimensional spaces, the pruning criterion based on axis-aligned bounding boxes becomes ineffective, and the tree traversal approaches the cost of exhaustive
+search.
+For moderate resolutions and small $N$, KD-ANN-FQ provides competitive speed, but for the large multi-dimensional fields encountered in HQ, ANN-FQ or RP-ANN-FQ are preferred.
+ 
+\subsection{Scalable and Multi-Resolution Methods}
+ 
+Methods in this category exploit problem structure---mini-batch updates or multi-scale resolution hierarchies---to achieve further speed gains, particularly at high resolutions where the per-iteration cost of standard Lloyd iterations is prohibitive.
+ 
+\subsubsection{MiniBatch K-Means (MB)}
+MiniBatch k-means \citep{sculley2010web} replaces the full-dataset centroid update in k-means with an update based on a small random mini-batch of $B\ll N_\text{sim}$
+realizations per iteration.
+At each iteration, a mini-batch is drawn uniformly at random from the full realization set; each member of the mini-batch is assigned to its nearest centroid; and the centroids are updated using an online averaging rule:
+\begin{equation}\label{eq:mb_update}
+    f_i \leftarrow f_i + \eta_t(x_t - f_i), \quad x_t\in V_i\cap\text{mini-batch},
+\end{equation}
+where $\eta_t = 1/n_t$ and $n_t$ is the number of times center $i$ has been updated.
+This online update is equivalent to an exponentially weighted moving average of all data points assigned to center $i$ across iterations, with decreasing learning
+rate.
+ 
+The computational complexity per iteration is $\mathcal{O}(B\cdot N\cdot R)$, and with $B\ll N_\text{sim}$ this is substantially cheaper than a full k-means or LX
+iteration.
+The trade-off is that mini-batch updates are stochastic, so MB may converge to a slightly higher distortion than LX due to the noise introduced by subsampling.
+MB is particularly well-suited to streaming data settings where the full realization set is not available in memory at once, and to very large $N_\text{sim}$ where the
+memory footprint of the full matrix is prohibitive.
+ 
+\subsubsection{Hierarchical K-Means (HK)}
+HK combines hierarchical clustering (HT) with Lloyd refinement to leverage the strengths of both approaches.
+In the first stage, agglomerative Ward-linkage hierarchical clustering is applied to the $N_\text{sim}$ realizations to produce $N$ clusters; the centroids of these clusters are used as the initial quanta.
+In the second stage, the standard Lloyd k-means algorithm is run starting from these hierarchically derived initial centers.
+ 
+The rationale is that hierarchical clustering provides high-quality initial centroids---better distributed across the data space than random selection---which
+can accelerate Lloyd convergence and reduce the final distortion.
+However, the hierarchical stage itself carries a cost of
+$\mathcal{O}((N_\text{sim}-N)^2\cdot R)$, and the total complexity $\mathcal{O}((N_\text{sim}-N)^2\cdot R + N_\text{sim}\cdot N\cdot R\cdot n_\text{iter}^\text{HK})$
+is dominated by the quadratic hierarchical term for large $N_\text{sim}$.
+In practice, HK is computationally expensive, and its overall performance does not justify this cost relative to LK, which achieves the same quality of initial
+centroids via the much cheaper KN procedure.
+ 
+\subsubsection{Multi-Resolution FQ (MR-FQ)}
+MR-FQ is a novel coarse-to-fine strategy designed to exploit the structural continuity of the quantization problem across resolution scales.
+The key insight is that for a given random function, the optimal quantizer at high resolution $R$ is closely related to the optimal quantizer at a lower resolution
+$R_\text{coarse}$: the coarse-resolution quanta, when interpolated to the fine grid, provide an excellent starting point for the fine-resolution Lloyd iterations.
+This structure is naturally present in multi-scale spatial fields encountered in seismic and wind hazard analysis.
+ 
+The algorithm proceeds in two stages:
+\begin{enumerate}
+    \item \textit{Coarse stage}: apply k-means++ (or LK) at a coarse resolution
+    $R_\text{coarse}\ll R$ to obtain $N$ coarse initial quanta
+    $\{f_i^{R_\text{coarse}}\}_{i=1}^{N}$.
+    \item \textit{Fine refinement}: interpolate the coarse quanta to the target
+    resolution $R$ via linear interpolation:
+    \begin{equation}\label{eq:mrfq_interp}
+        f_i^R(\xi_j) = \mathrm{interp}\!\left(\xi_j;\,\{\xi_k^\text{coarse}\},\,
+        \{f_i^{R_\text{coarse}}(\xi_k^\text{coarse})\}\right),
+    \end{equation}
+    where $\{\xi_k^\text{coarse}\}$ and $\{\xi_j\}$ are the coarse and fine spatial
+    grids, respectively.
+    Then perform a small number of Lloyd iterations starting from the interpolated
+    quanta.
+\end{enumerate}
+The total complexity is
+$\mathcal{O}(N_\text{sim}\cdot N\cdot R_c\cdot n_c + N_\text{sim}\cdot N\cdot R\cdot n_f)$, where $n_c$ and $n_f$ are the coarse- and fine-stage iteration counts respectively.
+When $R_c\ll R$ and $n_f\ll n_c$, this is substantially cheaper than running Lloyd from scratch at resolution $R$.
+ 
+\subsubsection{Ultra-Fast CVT}
+Ultra-Fast CVT is designed to achieve an aggressive balance between computational efficiency and quantization quality by combining three complementary acceleration strategies.
+It combines three components---random-projection dimensionality reduction, continuation warm-starts across resolution levels, and adaptive early stopping---into
+a unified algorithm whose wall-clock time is nearly independent of discretization resolution.
+ 
+The algorithm proceeds as follows:
+\begin{enumerate}
+    \item At the smallest resolution $R_0$, initialize with k-means++ and run Elkan's accelerated Lloyd to convergence, producing initial quanta
+    $\{f_i^{R_0}\}_{i=1}^{N}$.
+    \item For each subsequent resolution $R>R_0$:
+    \begin{enumerate}
+        \item Lift the previous solution to the new resolution via interpolation
+        (as in MR-FQ, Eq.~\eqref{eq:mrfq_interp}).
+        \item Project both realizations and lifted quanta to a $d$-dimensional
+        subspace via random projection (as in RP-ANN-FQ, Eq.~\eqref{eq:rp}).
+        \item Run a fixed number of short Elkan bursts in the projected space,
+        stopping early if the relative inertia improvement falls below a threshold:
+        \begin{equation}\label{eq:early_stop}
+            \frac{\Delta^{(t-1)}-\Delta^{(t)}}{\max(\Delta^{(t-1)},\epsilon_0)}
+            < \varepsilon,
+        \end{equation}
+        where $\epsilon_0$ is a small positive constant for numerical stability and
+        $\varepsilon$ is the tolerance.
+    \end{enumerate}
+\end{enumerate}
+The analytical complexity is $\mathcal{O}(N_\text{sim}\cdot N\cdot d\cdot n_\text{burst})$, where $d$ is the projected dimension and $n_\text{burst}$ is the number of Elkan burst iterations.
+Critically, this expression has no $R$ factor, confirming that the wall-clock time of Ultra-Fast CVT is theoretically independent of discretization resolution.
+This $R$-independence is what enables Ultra-Fast CVT to dominate the time--quality trade-off at high resolutions, where all other iterative methods slow down
+proportionally to $R$ while Ultra-Fast CVT does not.
+ 
+The combination of continuation warm-starts and adaptive early stopping means that Ultra-Fast CVT converges in substantially fewer iterations than LX (5--9 versus
+$\approx 27$), because the warm start from the interpolated coarse-resolution solution provides an already near-optimal starting point, and the early stopping criterion prevents wasted iterations once the solution has stabilized.
+
+\subsection{Continuation-Enhanced Methods}
+\label{sec:ce}
+ 
+The continuation-enhanced (CE) family extends the warm-start idea of MR-FQ by pairing it with Elkan's triangle-inequality pruning and, in some variants, with low-dimensional embedding.
+The central idea is to solve the clustering problem on a coarser resolution first, interpolate the resulting centroids to the next finer grid, and use them as warm starts for a short refinement.
+ 
+\subsubsection{Continuation-Enhanced Elkan Lloyd (CE-LE)}
+CE-LE applies the coarse-to-fine continuation strategy with Elkan's accelerated Lloyd as the refinement engine.
+For a sequence of resolutions $R_1 < R_2 < \cdots < R_m$, the warm-start initialization at resolution $R_\ell$ is:
+\begin{equation}\label{eq:cele_interp}
+    \tilde{f}_j^{(R_\ell)} = I_{R_{\ell-1}\to R_\ell}\!\left(f_j^{(R_{\ell-1})}\right), \quad j=1,\ldots,N,
+\end{equation}
+where $I_{R_{\ell-1}\to R_\ell}$ is the interpolation operator.
+The centroid update at each resolution remains the full-space average of the original realizations in each cell, preserving CVT-like behavior.
+Conservative leading cost for a two-level CE-LE run is:
+\begin{equation}
+    \mathcal{O}\!\left(N_\text{sim}\cdot N\cdot R_c\cdot n_c + N_\text{sim}\cdot N\cdot R\cdot n_f\right),
+\end{equation}
+with empirical reductions from Elkan pruning.
+CE-LE achieves CVT to within the stated convergence tolerance and is the best accuracy--speed method among CVT-building algorithms in the present experiments.
+ 
+\subsubsection{Continuation-Enhanced Mini-Batch Lloyd (CE-MB)}
+CE-MB uses the same coarse-to-fine warm start as CE-LE, but the fine-grid refinement uses mini-batch updates of size $b\ll N_\text{sim}$.
+CE-MB is an approximate CVT method and is most useful when the fine-grid ensemble is too large to load into memory simultaneously.
+ 
+\subsubsection{SVD-Assisted CE-LE (SVD-CE-LE)}
+SVD-CE-LE replaces the full-space nearest-neighbor assignment with a truncated SVD embedding of rank $r$.
+Assignments are computed in the $r$-dimensional subspace and final quanta are recomputed as full-space cell means, followed by a short full-dimensional Elkan refinement.
+When the retained singular modes capture the dominant field energy, SVD-CE-LE behaves like a CVT method.
+Leading cost is $\mathcal{O}(N_\text{sim}\cdot R\cdot r)$ for projection plus the CE-LE continuation structure.
+ 
+\subsubsection{Random-Projection CE-LE (RP-CE-LE)}
+RP-CE-LE replaces the SVD embedding of SVD-CE-LE with a Johnson--Lindenstrauss random projection \citep{larsen2017optimality}.
+Because projection distortion can alter cell assignments and no iterative full-space refinement is guaranteed, RP-CE-LE should be interpreted as a non-CVT or near-CVT method unless followed by sufficient full-space Lloyd refinement.
+Its run time is nearly independent of $R$ at large resolutions because the working dimension is fixed by projection.
+ 
+\subsection{Computational Complexity Summary}
+ 
+Table~\ref{tab:complexity} summarizes the computational complexity of all eighteen algorithms.
+The analytical complexity comparison provides qualitative expectations regarding scalability, which are subsequently validated using measured computational times in the numerical experiments.
+The two orders-of-magnitude range between the fastest methods (KN, ANN-FQ, Ultra-Fast CVT) and the slowest (EM/GMM, HT) at high resolution explains why
+algorithm choice is not a secondary implementation detail but a prerequisite for computational feasibility.
+ 
+\begin{table}[h!]
+    \centering
+    \caption{Summary of the computational complexity, algorithm category, and CVT properties of the 18 clustering algorithms evaluated in this study. $d$: projected dimension ($d\ll R$); $r$: SVD rank; $R_c$: coarse resolution; $n_c$, $n_f$: coarse/fine iteration counts; $n_\text{burst}$: Elkan burst iterations.}
+    \label{tab:complexity}
+    \renewcommand{\arraystretch}{1.35}
+    \begin{tabular}{p{2.5cm}p{2.2cm}p{7.3cm}c}
+        \toprule
+        \textbf{Method} & \textbf{Category} & \textbf{Complexity} & \textbf{CVT?} \\
+        \midrule
+        LX        & CVT-iterative & $\mathcal{O}(N_\text{sim}\cdot N\cdot R\cdot n_\text{iter})$ & Yes \\
+        LE        & CVT-iterative & $\mathcal{O}(N_\text{sim}\cdot N\cdot R + N^2\cdot R\cdot n_\text{iter})$ & Yes \\
+        LK        & CVT-iterative & $\mathcal{O}(N_\text{sim}\cdot N\cdot R\cdot n_\text{iter}^\text{LK})$ & Yes \\
+        HT        & Non-CVT & $\mathcal{O}((N_\text{sim}-N)^2\cdot R)$ & No \\
+        KN        & Non-CVT & $\mathcal{O}(N_\text{sim}\cdot N\cdot R)$ & No \\
+        KM        & Non-CVT & $\mathcal{O}(N_\text{sim}\cdot N\cdot R\cdot n_\text{iter})$ & No \\
+        EM/GMM    & Non-CVT & $\mathcal{O}(N\cdot N_\text{sim}\cdot R^2 + N\cdot R^3)$ & No \\
+        ANN-FQ    & Approx.\ NN & $\mathcal{O}(N_\text{sim}\log N\cdot R)$ & No \\
+        RP-ANN-FQ & Approx.\ NN & $\mathcal{O}(N_\text{sim}\cdot R\cdot d + N_\text{sim}\cdot N\cdot d)$ & No \\
+        KD-ANN-FQ & Approx.\ NN & $\mathcal{O}(N_\text{sim}\log N\cdot R)$ & No \\
+        MB        & Scalable & $\mathcal{O}(B\cdot N\cdot R\cdot n_\text{iter})$ & No \\
+        HK        & Scalable & $\mathcal{O}((N_\text{sim}-N)^2\cdot R + N_\text{sim}\cdot N\cdot R\cdot n_\text{iter})$ & No \\
+        MR-FQ     & Scalable & $\mathcal{O}(N_\text{sim}\cdot N\cdot R_c\cdot n_c + N_\text{sim}\cdot N\cdot R\cdot n_f)$ & No \\
+        Ultra-Fast CVT & Scalable & $\mathcal{O}(N_\text{sim}\cdot N\cdot d\cdot n_\text{burst})$ & Approx. \\
+        CE-LE     & Cont.-enhanced & $\mathcal{O}(N_\text{sim}\cdot N\cdot R_c\cdot n_c + N_\text{sim}\cdot N\cdot R\cdot n_f)$ + Elkan pruning & Yes \\
+        CE-MB     & Cont.-enhanced & $\mathcal{O}(B\cdot N\cdot R\cdot n_\text{iter})$ + warm start & Approx. \\
+        SVD-CE-LE & Cont.-enhanced & $\mathcal{O}(N_\text{sim}\cdot R\cdot r + N_\text{sim}\cdot N\cdot R_c\cdot n_c + N_\text{sim}\cdot N\cdot R\cdot n_f)$ & Yes/Approx. \\
+        RP-CE-LE  & Cont.-enhanced & $\mathcal{O}(N_\text{sim}\cdot R\cdot d)$; fixed working dim. & No/Approx. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+Fig.~\ref{fig:complexity_all} summarizes the analytical computational complexity across three parameter sweeps.
+Panel~(a) shows cost as a function of resolution $R$: the two orders of magnitude separating the fastest methods (ANN-FQ, KD-ANN-FQ, Ultra-Fast CVT) from the slowest
+(EM/GMM) at $R=2^{14}$ illustrate why algorithm choice is a prerequisite for feasibility at high resolution.
+Panel~(b) reveals that HT and HK grow quadratically in $N_\text{sim}$ while all other methods scale linearly or sub-linearly, making them impractical for large
+simulation ensembles.
+Panel~(c) shows that EM/GMM is the only method with super-linear dependence on $N$, due to the $\mathcal{O}(R^3)$ term in its covariance computation.
+Panel~(d) ranks all algorithms at the baseline operating point ($R=2{,}048$, $N_\text{sim}=1{,}000{,}000$, $N=1{,}000$): ANN-FQ and KD-ANN-FQ
+are the cheapest per-iteration, while EM/GMM is more than six orders of magnitude more expensive than the fastest method.
+ 
+% ------ Figure: complexity 4-panel ------
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig03_complexity_4panels_updated.pdf}
+    \caption{Analytical computational complexity of the clustering algorithms.
+    Panels compare scalability with respect to discretization resolution, simulation size, and quantizer size, together with the overall computational ranking at the reference operating point.
+    (a)~Cost vs.\ discretization $R$ ($N_\text{sim}=1{,}000{,}000$, $N=1{,}000$);
+    shaded region marks $R>2^{10}$.
+    (b)~Cost vs.\ $N_\text{sim}$ ($R=2{,}048$, $N=1{,}000$); HT and HK scale
+    quadratically, all others linearly or sub-linearly.
+    (c)~Cost vs.\ quantizer size $N$ ($R=2{,}048$, $N_\text{sim}=1{,}000{,}000$).
+    (d)~Algorithm ranking at the baseline operating point; shorter bar indicates
+    lower cost.
+    All curves evaluated with $n_\text{iter}=20$, $B=512$, $d=64$, $R_c=256$,
+    $n_c=10$, $n_f=3$, $n_\text{burst}=5$.}
+    \label{fig:complexity_all}
+\end{figure}
+ 
+ 
+
+% ============================================================
+\section{Performance Metrics}
+\label{sec:metrics}
+% ============================================================
+ 
+A comprehensive evaluation of clustering algorithms for FQ requires metrics that
+capture both the computational efficiency of the algorithm and the probabilistic
+fidelity of the resulting quantizer.
+Four metrics are used: relative distortion, wall-clock time, probabilistic fidelity
+metrics ($M_1$--$M_4$), and a composite time--quality trade-off score.
+ 
+\subsection{Relative Distortion}
+ 
+The primary accuracy metric for comparing clustering algorithms is the relative
+distortion (RD), which normalizes the distortion of algorithm $z$ by that of the
+benchmark LX:
+\begin{equation}\label{eq:rd}
+    \mathrm{RD} = \frac{\Delta(\{V_i,f_i\}_{i=1}^{N})_z -
+                        \Delta(\{V_i,f_i\}_{i=1}^{N})_\text{LX}}
+                       {\Delta(\{V_i,f_i\}_{i=1}^{N})_\text{LX}},
+\end{equation}
+where $z$ corresponds to each algorithm under evaluation.
+A value of $\mathrm{RD}=0$ indicates that the algorithm achieves the same distortion
+as LX; a positive value indicates higher (worse) distortion; and a negative value
+would indicate lower distortion than LX (possible for non-CVT methods that explore
+different parts of the optimization landscape).
+Since LX achieves CVT and minimizes distortion by construction, any algorithm that
+also achieves CVT will produce $\mathrm{RD}\approx 0$ up to initialization
+variability, while non-CVT algorithms will generally have $\mathrm{RD}>0$. Small negative RD values (≲0.1\%) can also occur for CVT-achieving methods due to initialization variability, as seen for LE in Table~\ref{tab:mean_times}.
+ 
+\subsection{Computational Time}
+ 
+Computational time is measured as wall-clock time in seconds for each algorithm at each resolution level to characterize both the central tendency and the scaling behavior across discretization sizes.
+Results are reported across resolutions $R\in\{2^7,2^8,\ldots,2^{14}\}$ (128 to
+16,384).
+The analytical $\mathcal{O}(\cdot)$ expressions from Section~\ref{sec:algorithms} are validated against numerical observations by scaling each analytical expression by the same constant factor of $10^{-9}$ to confirm that empirical scaling agrees
+with theoretical complexity across the full resolution range \citep{fiorilloacomparison}.
+ 
+\subsection{Probabilistic Fidelity Metrics}
+ 
+Beyond distortion---which measures the accuracy of the clustering itself---it is
+important to assess the probabilistic fidelity of the quantizer: how well the
+quanta reproduce the full probabilistic description of the random function,
+including the tails of the marginal distribution and the autocorrelation structure.
+Four global accuracy metrics are defined that compare the empirical probability
+density function (PDF) and autocorrelation function (ACF) of the reduced sample
+set against those of the full $N_\text{sim}$ realizations:
+\begin{align}
+    M_1 &= \frac{1}{N_x}\sum_{j=1}^{N_x}
+           \left|\mathrm{PDF}(\hat{f}(x_j))-\mathrm{PDF}(f(x_j))\right|,
+           \label{eq:m1}\\
+    M_2 &= \max_j\left|\mathrm{PDF}(\hat{f}(x_j))-\mathrm{PDF}(f(x_j))\right|,
+           \label{eq:m2}\\
+    M_3 &= \frac{1}{N_x}\sum_{j=1}^{N_x}
+           \left|R_{f\hat{f}}(\tau_j)-R_{ff}(\tau_j)\right|,
+           \label{eq:m3}\\
+    M_4 &= \max_j\left|R_{f\hat{f}}(\tau_j)-R_{ff}(\tau_j)\right|,
+           \label{eq:m4}
+\end{align}
+where $\mathrm{PDF}(f(x_j))$ is the empirical probability density of the full
+realization set at point $x_j$; $\mathrm{PDF}(\hat{f}(x_j))$ is the probability
+density of the quantizer at $x_j$; $R_{ff}(\tau_j)$ is the ACF of the realizations
+at lag $\tau_j$; $R_{f\hat{f}}(\tau_j)$ is the ACF of the quantizer at lag $\tau_j$;
+and $N_x$ is the number of discretization points, set equal to the resolution $R$
+of the realizations.
+$M_1$ and $M_3$ quantify the average discrepancy in PDF and ACF respectively, while
+$M_2$ and $M_4$ capture the maximum (worst-case) error.
+Lower values of all four metrics indicate better agreement with the reference Monte Carlo ensemble.
+ 
+These four metrics are important because a quantizer that achieves low distortion
+(RD~$\approx 0$) may still exhibit elevated PDF or ACF errors if the quanta are
+systematically smoother than the realizations they represent---a known limitation
+of CVT-based methods arising from the centroid averaging step
+\citep{Christou2016,mursel2023sampling}.
+
+\subsection{Iteration Economy and CVT Quality}
+ 
+Beyond wall-clock time and relative distortion, two complementary dimensions
+characterize algorithm efficiency: how many Lloyd-type iterations a method requires to converge, and how closely its converged solution approaches the true centroidal Voronoi condition. 
+Fig.~\ref{fig:accuracy_metrics} summarizes both, normalized to $[0,1]$ across all 18 methods.
+
+% \textit{Single-pass methods dominate iteration economy.}
+% KN, HT, and RP-ANN-FQ require no iterative refinement at all and therefore score highest in panel~(a). 
+% CVT-achieving iterative methods (LX, LE, LK) and the full-iteration ANN variants (ANN-FQ, KD-ANN-FQ) sit at the opposite end of the ranking, since reaching (or closely approximating) a converged CVT solution requires the largest number of Lloyd-type iterations among the methods tested.
+
+% \textit{CVT-achieving and continuation-enhanced methods dominate CVT quality.}
+% LX, LK, LE, and CE-LE cluster at the top of panel~(b), consistent with their
+% near-zero mean relative distortion reported in Table~\ref{tab:tradeoff}. 
+% KN and KM also achieve comparatively strong CVT quality despite requiring minimal iteration, underscoring a favorable efficiency--accuracy balance for time-critical applications. 
+% RP-ANN-FQ's substantially larger mean relative distortion places it at the bottom of the ranking.
+
+% \textit{No single method dominates both dimensions.}
+% Methods that are most iteration-economical (KN, HT, RP-ANN-FQ) are not the same methods that achieve the highest CVT quality (LX, LK, LE, CE-LE), reinforcing the central time--quality trade-off examined further in the composite-score and Pareto analyses.
+ 
+\subsection{Composite Time--Quality Trade-Off Score}
+ 
+To provide a single composite ranking of algorithms that simultaneously accounts
+for speed and accuracy, a time--quality trade-off score is defined as:
+\begin{equation}\label{eq:score}
+    \mathrm{Score} = w_t\cdot\bar{t}_\text{norm} +
+                     w_q\cdot\overline{\mathrm{RD}}_\text{norm},
+\end{equation}
+where $\bar{t}_\text{norm}$ is the mean computational time normalized by the worst
+(slowest) time across all algorithms and resolutions;
+$\overline{\mathrm{RD}}_\text{norm}$ is the mean relative distortion normalized by
+the worst (highest) distortion across all algorithms; and $w_t$, $w_q$ are
+user-specified weights reflecting the relative importance of speed versus accuracy,
+satisfying $w_t+w_q=1$.
+Equal weights $w_t=w_q=0.5$ are used throughout this paper, reflecting no a priori preference for speed over accuracy.
+A lower score indicates better overall performance.
+No single metric alone captures overall performance; therefore the composite score is intended only as a practical ranking tool rather than a replacement for the individual metrics.
+ 
+This scoring framework explicitly acknowledges that no single algorithm can be
+simultaneously fastest and most accurate: LX achieves zero distortion but is slow,
+while KN is fast but incurs positive distortion.
+The composite score places both dimensions on a common scale and rewards algorithms
+that perform well on both simultaneously.
+Users with stricter accuracy requirements can increase $w_q$, while users in
+time-critical operational settings can increase $w_t$, without changing the
+fundamental ranking methodology.
+ 
+ 
+% ============================================================
+\section{Numerical Benchmarking: 1D Stationary Gaussian Sample Ensemble}
+\label{sec:benchmark}
+% ============================================================
+ 
+\subsection{Test Bed Setup and Spectral Density Functions}
+ 
+The one-dimensional stationary correlated ensemble was generated using the spectral representation method for stationary Gaussian random fields \citep{shinozuka1991simulation}. 
+Each realization is synthesized as a finite sum of $M$ random-phase harmonics,
+\begin{equation}\label{eq:spectral_rep}
+    G(x) = \sum_{m=1}^{M}\sqrt{2\,S_{FF}(\omega_m)\,\Delta\omega}\,
+    \cos(\omega_m x + \phi_m), \qquad \phi_m \sim U(0,2\pi),
+\end{equation}
+where the phases $\phi_m$ are independent and uniformly distributed, and the spectral density function (SDF) is
+\begin{equation}\label{eq:sdf_final}
+    S_{FF}(\omega) = \frac{\sigma^2 b^3 \omega^2}{4}\exp(-b|\omega|),
+    \qquad \sigma^2 = 0.125,\ \ b = 9.6.
+\end{equation}
+The frequency discretization is $\Delta\omega = 2\pi/T \approx 0.0245\ \mathrm{rad/s}$ up to the Nyquist cutoff $\omega_u = \pi/dt \approx 2\pi\ \mathrm{rad/s}$.
+Fig.~\ref{fig:benchmark_sdf}b shows the resulting spectral density, which is unimodal and peaks at $\omega^\ast = 2/b \approx 0.208\ \mathrm{rad/s}$, producing the moderate-band correlation structure visible in the sample realizations of Fig.~\ref{fig:benchmark_sdf}c.
+The resulting field is therefore a zero-mean, stationary, Gaussian random process (Fig.~\ref{fig:benchmark_sdf}a) fully characterized by the SDF of Eq.~\eqref{eq:sdf_final}.
+
+ 
+% ------ Figure: SDF + realizations ------
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig02_samples.pdf}
+    \caption{Probabilistic characterization of the one-dimensional stationary
+    correlated benchmarking ensemble ($N_\text{sim}=3{,}000$, $R=512$).
+    (a)~Marginal probability density function of the pooled realizations.
+    (b)~Spectral density function, Eq.~\eqref{eq:sdf_final}.
+    (c)~Twenty representative realizations from the stored ensemble.}
+    \label{fig:benchmark_sdf}
+\end{figure}
+
+
+\subsection{Computational Environment and Repetition Protocol}
+All timing experiments were run on [CPU model, core count, RAM]; single-thread
+execution was enforced via [e.g., OMP\_NUM\_THREADS=1] to ensure comparability
+across methods. Algorithms were implemented in [language/version] using
+[library names and versions, e.g., scikit-learn X.X for KM/MB/EM-GMM,
+scipy X.X for hierarchical clustering]. Each (method, resolution) timing
+in Table \ref{tab:complexity} is the mean of [N] independent repetitions with distinct random
+seeds. 
+For stochastic methods (KM, MB, EM/GMM) the same
+[N] seeds were used across all resolutions to control for initialization
+variability.
+
+\subsection{Computational Time Results}
+ 
+Table~\ref{tab:mean_times} reports the mean wall-clock time (in seconds) for each algorithm at each resolution level. 
+Table~\ref{tab:time_ranking} ranks algorithms by mean time averaged across all resolution levels, recalculated from Table~\ref{tab:mean_times}.
+Table~\ref{tab:fastest_per_R} identifies the fastest
+overall and fastest CVT-achieving method at each resolution. Fig.~\ref{fig:rd_mean}(a) visualizes the timing comparison.
+
+ 
+\begin{table}[]
+    \centering
+   \caption{Mean wall-clock time (seconds) per algorithm at each discretization level $R$ for the benchmark comparison ($N_\text{sim}=3{,}000$, $N=50$, $n_\text{iter}\leq 20$).}
+    \label{tab:mean_times}
+    \renewcommand{\arraystretch}{1.2}
+    \setlength{\tabcolsep}{3.5pt}
+    \begin{tabular}{lrrrrrrrr}
+        \toprule
+        \textbf{Method} & $R{=}128$ & $R{=}256$ & $R{=}512$ & $R{=}1024$ &
+        $R{=}2048$ & $R{=}4096$ & $R{=}8192$ & $R{=}16384$ \\
+        \midrule
+        LX         & 0.0197 & 0.0276 & 0.0402 & 0.0559 & 0.1139 & 0.2228 & 0.4485 & 0.8724 \\
+        LE         & 0.0216 & 0.0261 & 0.0366 & 0.0547 & 0.1029 & 0.2030 & 0.3962 & 0.7711 \\
+        LK         & 0.0219 & 0.0335 & 0.0460 & 0.0666 & 0.1256 & 0.2447 & 0.4319 & 0.8691 \\
+        HT         & 0.1869 & 0.3070 & 0.5699 & 1.1668 & 2.1726 & 4.4644 & 8.3403 & 16.338 \\
+        KN         & 0.00567& 0.00581& 0.00681& 0.00795& 0.01416& 0.02313& 0.04599& 0.07558\\
+        KM         & 0.0380 & 0.3707 & 0.5120 & 0.9507 & 1.7021 & 2.1472 & 4.9141 & 10.591 \\
+        EM/GMM     & 1.1849 & 1.2912 & 2.5816 & 2.1576 & 3.3106 & 4.2880 & 6.8119 & 12.991 \\
+        ANN-FQ     & 0.2945 & 0.7305 & 1.9098 & 4.0156 & 8.3514 & 16.855 & 29.676 & 53.829 \\
+        RP-ANN-FQ  & 0.1962 & 0.4406 & 0.4632 & 0.4617 & 0.5583 & 0.9724 & 1.4671 & 1.9036 \\
+        KD-ANN-FQ  & 0.3559 & 1.0629 & 2.0880 & 4.4204 & 9.1021 & 18.048 & 31.858 & 57.796 \\
+        MB         & 0.1088 & 0.4822 & 0.7668 & 1.1971 & 1.8797 & 2.8433 & 6.0285 & 10.956 \\
+        HK         & 0.1143 & 0.4502 & 0.5142 & 1.2094 & 2.4524 & 4.2521 & 7.1113 & 11.523 \\
+        MR-FQ      & 0.0409 & 0.0449 & 0.0512 & 0.3803 & 0.7233 & 1.1073 & 1.7846 & 3.0643 \\
+        Ultra-Fast & 0.3174 & 0.2807 & 0.2844 & 0.3183 & 0.3252 & 0.3180 & 0.3139 & 0.2957 \\
+        CE-LE      & 0.0307 & 0.0209 & 0.0288 & 0.0503 & 0.0797 & 0.1563 & 0.2846 & 0.5568 \\
+        CE-MB      & 0.0871 & 0.0722 & 0.0857 & 0.1164 & 0.1610 & 0.2700 & 0.4941 & 0.8961 \\
+        SVD-CE-LE  & 0.2931 & 0.3053 & 0.3147 & 0.3254 & 0.3801 & 0.4309 & 0.5201 & 0.7879 \\
+        RP-CE-LE   & 0.2736 & 0.2760 & 0.2779 & 0.2814 & 0.2846 & 0.2951 & 0.3149 & 0.3539 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+ 
+% \begin{table}[h!]
+%     \centering
+%     \caption{Algorithms ranked by mean computational time (seconds) averaged across
+%     all resolution levels $R\in\{128,\ldots,16{,}384\}$
+%     ($N_\text{sim}=3{,}000$, $N=50$, 100 experiments).}
+%     \label{tab:time_ranking}
+%     \renewcommand{\arraystretch}{1.2}
+%     \begin{tabular}{clr}
+%         \toprule
+%         \textbf{Rank} & \textbf{Algorithm} & \textbf{Mean time (s)} \\
+%         \midrule
+%         1  & KN          & 0.0231 \\
+%         2  & LE          & 0.2015 \\
+%         3  & LX          & 0.2251 \\
+%         4  & LK          & 0.2299 \\
+%         5  & Ultra-Fast  & 0.3067 \\
+%         6  & RP-ANN-FQ   & 0.8079 \\
+%         7  & MR-FQ       & 0.8996 \\
+%         8  & KM          & 2.6532 \\
+%         9  & MB          & 3.0328 \\
+%         10 & HK          & 3.4534 \\
+%         11 & HT          & 4.1932 \\
+%         12 & EM/GMM      & 4.3271 \\
+%         13 & ANN-FQ      & 14.458 \\
+%         14 & KD-ANN-FQ   & 15.591 \\
+%         --  & CE-LE      & --- \\
+%         --  & CE-MB      & --- \\
+%         --  & SVD-CE-LE  & --- \\
+%         --  & RP-CE-LE   & --- \\
+%         \bottomrule
+%     \end{tabular}
+% \end{table}
+
+% \begin{table}[h!]
+%     \centering
+%     \caption{Algorithms ranked by mean computational time (seconds) averaged across
+%     all resolution levels $R\in\{128,\ldots,16{,}384\}$
+%     ($N_\text{sim}=3{,}000$, $N=50$, 50 experiments).}
+%     \label{tab:time_ranking}
+%     \renewcommand{\arraystretch}{1.2}
+%     \begin{tabular}{clr}
+%         \toprule
+%         \textbf{Rank} & \textbf{Algorithm} & \textbf{Mean time (s)} \\
+%         \midrule
+%        1  & ANN-FQ      & 0.0152 \\
+%         2  & KN          & 0.0492 \\
+%         3  & RP-ANN-FQ   & 0.0505 \\
+%         4  & LX          & 0.4115 \\
+%         5  & CE-LE       & 0.4118 \\
+%         6  & SVD-CE-LE   & 0.5884 \\
+%         7  & CE-MB       & 0.5971 \\
+%         8  & MR-FQ       & 0.6268 \\
+%         9  & LKM         & 0.7830 \\
+%         10 & KD-ANN-FQ   & 1.2887 \\
+%         11 & LK          & 2.7769 \\
+%         12 & MB          & 3.3333 \\
+%         13 & HK          & 11.7436 \\
+%         14 & HT          & 14.2396 \\
+%         \bottomrule
+%     \end{tabular}
+% \end{table}
+
+
+\begin{table}[h!]
+    \centering
+    \caption{Overall ranking of algorithms by average computational time across all benchmark resolutions.}
+    \label{tab:time_ranking}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{clr}
+        \toprule
+        \textbf{Rank} & \textbf{Algorithm} & \textbf{Mean time (s)} \\
+        \midrule
+        1  & KN          & 0.0231 \\
+        2  & CE-LE       & 0.1510 \\
+        3  & LE          & 0.2015 \\
+        4  & LX          & 0.2251 \\
+        5  & LK          & 0.2299 \\
+        6  & CE-MB       & 0.2728 \\
+        7  & RP-CE-LE    & 0.2947 \\
+        8  & Ultra-Fast  & 0.3067 \\
+        9  & SVD-CE-LE   & 0.4197 \\
+        10 & RP-ANN-FQ   & 0.8079 \\
+        11 & MR-FQ       & 0.8996 \\
+        12 & KM          & 2.6532 \\
+        13 & MB          & 3.0328 \\
+        14 & HK          & 3.4534 \\
+        15 & HT          & 4.1932 \\
+        16 & EM/GMM      & 4.3271 \\
+        17 & ANN-FQ      & 14.4577 \\
+        18 & KD-ANN-FQ   & 15.5914 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{table}[h!]
+    \centering
+    \caption{Fastest overall and fastest CVT-achieving algorithm at each discretization resolution.}
+    \label{tab:fastest_per_R}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{lllll}
+        \toprule
+        $R$ & \textbf{Fastest overall} & \textbf{Time (s)} &
+        \textbf{Fastest CVT method} & \textbf{Time (s)} \\
+        \midrule
+        128   & KN & 0.00567 & LX    & 0.0197 \\
+        256   & KN & 0.00581 & CE-LE & 0.0209 \\
+        512   & KN & 0.00681 & CE-LE & 0.0288 \\
+        1024  & KN & 0.00795 & CE-LE & 0.0503 \\
+        2048  & KN & 0.01416 & CE-LE & 0.0797 \\
+        4096  & KN & 0.02313 & CE-LE & 0.1563 \\
+        8192  & KN & 0.04599 & CE-LE & 0.2846 \\
+        16384 & KN & 0.07558 & CE-LE & 0.5568 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+ 
+Several key findings emerge from Tables~\ref{tab:mean_times}--\ref{tab:fastest_per_R} and Fig.~\ref{fig:rd_mean}(a).
+ 
+\textit{KN is the fastest algorithm at every resolution level.}
+Mean KN times range from $0.00567\,\text{s}$ at $R=128$ to $0.07558\,\text{s}$ at $R=16{,}384$, confirming the expected near-linear scaling
+of the one-pass assignment strategy.
+
+\textit{CE-LE is the fastest strict CVT-achieving method for all resolutions above $R=128$.}
+At $R=256$, CE-LE requires $0.0209\,\text{s}$ compared with $0.0261\,\text{s}$ for LE and $0.0276\,\text{s}$ for LX.
+At $R=16{,}384$, CE-LE requires $0.5568\,\text{s}$ compared with $0.7711\,\text{s}$ for LE and $0.8724\,\text{s}$ for LX. 
+This supports the main continuation argument: carrying
+coarse-grid centers forward to finer grids reduces the cost of reaching a CVT-quality solution.
+
+\textit{Projection and continuation methods occupy the middle of the timing ranking.}
+RP-CE-LE and Ultra-Fast CVT remain nearly resolution-independent, while SVD-CE-LE and CE-MB remain substantially faster than the slowest ANN-based full iterative methods. 
+These methods are useful when approximate or near-CVT solutions are acceptable and the dominant goal is to control high-dimensional cost.
+
+\textit{ANN-FQ and KD-ANN-FQ are slow in this implementation despite their low
+per-query complexity.}
+The tree-construction and repeated nearest-neighbor operations dominate when the full Lloyd loop is iterated, making these methods slower than simpler exhaustive or continuation-based CVT methods at high resolution.
+ 
+% % ------ Figure: time boxplots ------
+% \begin{figure}[h!]
+%     \centering
+%     \includegraphics[width=\textwidth]{Figures/fig04_time_boxplots.pdf}
+%     \caption{Boxplots of computational time (seconds) for each algorithm at each
+%     discretization level $R\in\{128,\ldots,16{,}384\}$ ($N_\text{sim}=3{,}000$,
+%     $N=50$, 100 independent seeds).
+%     Solid lines show analytical complexity scaled by $10^{-9}$ for comparison.}
+%     \label{fig:time_boxplots}
+% \end{figure}
+
+% \begin{figure}[h!]
+%     \centering
+%     \includegraphics[width=\textwidth]{Final Figures/fig04_all_methods_time_18_updated.pdf}
+%     \caption{Updated computational-time comparison for all 18 methods on the same
+%     plot. Mean wall-clock time is shown against discretization size $R$ on log--log
+%     axes, using the paper-scale timing values in Table~\ref{tab:mean_times}.}
+%     \label{fig:time_boxplots}
+% \end{figure}
+
+
+% \begin{figure}[!h]
+% \centering
+% \includegraphics[width=0.95\textwidth]{Figures/fig7_analytical_vs_numerical.png}
+% \caption{Analytical scaling guides compared with measured computational times across the extended method set. Light solid curves show the scaled analytical complexity trends, and solid marker curves show the measured numerical timings.}
+% \label{fig:analytical_numerical}
+% \end{figure}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.95\textwidth]{Final Figures/fig07_analytical_vs_numerical_updated.pdf}
+\caption{Analytical scaling guides compared with measured computational times across all 18 methods. Light dashed curves show the scaled analytical complexity trends; solid curves with matching markers show the measured numerical timings. Each method's dashed guide and solid measured curve share the same color and marker. Agreement between the analytical trends and numerical measurements validates the theoretical complexity analysis.}
+\label{fig:analytical_numerical}
+\end{figure}
+
+Runtime differences become increasingly pronounced as the resolution increases, making algorithm selection substantially more important for large-scale HQ problems.
+ 
+\subsection{Relative Distortion Results}
+
+Fig.~\ref{fig:rd_mean}(b) summarizes relative distortion (RD) for all 18 methods.
+RD is reported relative to LX at the same resolution, so values close to zero indicate CVT-quality distortion comparable to the reference Lloyd solution.
+
+\textit{The CVT-achieving and continuation-enhanced methods form the low-distortion band.} 
+LX, LE, LK, and CE-LE remain clustered near zero RD, as expected for methods that explicitly refine toward the centroid condition. 
+CE-MB, SVD-CE-LE, and RP-CE-LE should be interpreted as approximate or near-CVT accelerations when their
+projection, minibatch, or reduced-space steps are not followed by full convergence.
+
+\textit{Single-pass and approximate methods trade distortion for speed.}
+KN and the ANN/projection variants are computationally attractive but can incur nonzero RD because they do not fully iterate the centroid update in the original space.  
+This is the central time--quality tradeoff examined again in the composite-score and Pareto analyses.
+
+% % ------ Figure: RD boxplots ------
+% \begin{figure}[h!]
+%     \centering
+%     \includegraphics[width=\textwidth]{Final Figures/fig05_rd_all_methods_18_updated.pdf}
+%     \caption{Relative distortion (\%) for all 18 methods at each discretization level.}
+%     \label{fig:rd_boxplots}
+% \end{figure}
+
+% ------ Figure: mean RD ------
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig06_time_rd_all_methods_18_updated.pdf}
+    \caption{Time--distortion summary for all 18 methods. Panel (a) compares wall-clock time and panel (b) compares relative distortion across resolution levels. Lower distortion indicates better agreement with the reference Lloyd solution.}
+    \label{fig:rd_mean}
+\end{figure}
+ 
+\subsection{Probabilistic Fidelity Results}
+ 
+Fig.~\ref{fig:accuracy_metrics} shows the four accuracy metrics $M_1$--$M_4$ for each algorithm at the representative configuration ($N=50$, $N_\text{sim}=3{,}000$, $R=1{,}024$, $n_\text{iter}=20$, 100 seeds).
+These results are consistent across alternative parameter configurations.
+
+% ------ Figure: accuracy metrics ------
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig08_iteration_cvt_18_updated.pdf}
+    \caption{Normalized efficiency and clustering quality metrics for all methods.
+    (a)~Iteration economy, scored inversely with the mean number of Lloyd-type iterations required to reach convergence; single-pass methods (no iterative refinement) score 1.0.
+    (b)~CVT quality, derived from the mean relative distortion in
+    Table~\ref{tab:tradeoff} via an exponential score so that near-CVT methods remain distinguishable despite RP-ANN-FQ's outlying distortion.
+    Higher values indicate better performance in both panels.}
+    \label{fig:accuracy_metrics}
+\end{figure}
+
+Fig.~\ref{fig:fidelity_boxplots} expands the fidelity comparison by showing the distribution of the four probabilistic fidelity metrics individually. 
+
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig15_fidelity_metric_boxplots_M1_M4_updated.pdf}
+    \caption{Comparison of the four probabilistic fidelity metrics (M1–M4) for all 18 algorithms. The metrics separately evaluate preservation of the marginal probability distribution and spatial autocorrelation. Lower values indicate better agreement with the reference ensemble.}
+    \label{fig:fidelity_boxplots}
+\end{figure}
+ 
+\textit{FQ-based iterative methods (LX, LE, LK) produce nearly identical results
+across all four metrics.}
+This is expected: all three achieve the same CVT and therefore produce the same
+quanta (up to initialization variability), and the resulting PDF and ACF accuracy
+are determined by the CVT structure rather than the specific iterative path taken
+to reach it.
+Both $M_1$ (mean PDF error) and $M_3$ (mean ACF error) are low for these methods,
+confirming that the FQ-IDCVT framework accurately reproduces the probabilistic
+description of the random function.
+ 
+\textit{HT exhibits the highest $M_1$ and $M_2$ errors.}
+HT distortion is highest among all methods, and this translates directly into poor
+PDF accuracy: the quanta produced by hierarchical merging are not optimally placed
+to cover the marginal distribution of the random function, leading to systematic
+under-representation of the tails.
+ 
+\textit{KN produces relatively high ACF errors ($M_3$, $M_4$) despite low PDF
+errors.}
+This pattern arises because KN selects quanta from the actual realization set (rather
+than computing centroids), preserving the marginal distribution accurately.
+However, the absence of iterative refinement means that the spatial correlation
+structure of the quanta is not optimized, leading to larger ACF errors than
+CVT-achieving methods.
+ 
+
+ 
+\subsection{Composite Trade-Off Rankings}
+ 
+Table~\ref{tab:tradeoff} summarizes the composite time--quality trade-off scores at equal weights $w_t=w_q=0.5$ for all 18 methods. 
+The score combines the normalized timing penalty with the normalized relative-distortion penalty so that lower values indicate better combined speed and quality.
+ 
+\begin{table}[h!]
+\centering
+\caption{Composite time–quality ranking of the 18 algorithms based on equal weighting of computational speed and clustering accuracy. Lower scores indicate better overall performance.}
+\label{tab:tradeoff}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{clrrr}
+\toprule
+Rank & Algorithm & Mean time (s) & Mean RD (\%) & Score \\
+\midrule
+1 & KN & 0.0231 & 0.040 & 0.003 \\
+2 & CE-LE & 0.1510 & 0.000 & 0.144 \\
+3 & LE & 0.2015 & 0.001 & 0.166 \\
+4 & LX & 0.2251 & 0.000 & 0.175 \\
+5 & LK & 0.2299 & 0.000 & 0.176 \\
+6 & CE-MB & 0.2728 & 0.066 & 0.195 \\
+7 & RP-CE-LE & 0.2947 & 0.129 & 0.206 \\
+8 & Ultra-Fast & 0.3067 & 0.156 & 0.211 \\
+9 & SVD-CE-LE & 0.4197 & 0.055 & 0.227 \\
+10 & MR-FQ & 0.8996 & 0.091 & 0.288 \\
+11 & KM & 2.6532 & 0.036 & 0.367 \\
+12 & MB & 3.0328 & 0.176 & 0.388 \\
+13 & HK & 3.4534 & 0.118 & 0.394 \\
+14 & EM/GMM & 4.3271 & 0.219 & 0.419 \\
+15 & HT & 4.1932 & 0.284 & 0.421 \\
+16 & ANN-FQ & 14.4577 & 0.109 & 0.503 \\
+17 & KD-ANN-FQ & 15.5914 & 0.094 & 0.507 \\
+18 & RP-ANN-FQ & 0.8079 & 6.362 & 0.773 \\
+\bottomrule
+\end{tabular}
+\end{table}
+ 
+Fig.~\ref{fig:tradeoff_breakdown} decomposes the score into speed and accuracy components, while Fig.~\ref{fig:pareto} presents the time--accuracy Pareto analysis including the continuation-enhanced methods. 
+The Pareto view is especially important because it shows CE-LE as a strong option when strict CVT quality is required, and it shows projection/continuation variants as useful approximate alternatives when speed is prioritized.
+ 
+% ------ Figure placeholders: tradeoff and Pareto ------
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig09_tradeoff_all_methods_18_updated.pdf}
+    \caption{Composite time--quality score breakdown for all 18 methods. The bars decompose the score into speed and relative-distortion penalties.}
+    \label{fig:tradeoff_breakdown}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig10_pareto_all_methods_18_updated.pdf}
+    \caption{Time–accuracy Pareto comparison of the 18 algorithms. Algorithms located closer to the lower-left corner provide a more favorable balance between computational efficiency and quantization accuracy.}
+    \label{fig:pareto}
+\end{figure}
+ 
+ 
+% ============================================================
+\section{Application: Seismic Hazard Quantization}
+\label{sec:hq_application}
+% ============================================================
+ 
+\subsection{Problem Setup and Fault Geometry}
+ 
+To validate the proposed algorithms in the HQ context \citep{christou2018effective}, a synthetic seismic scenario is constructed over a region in the northern Los Angeles metropolitan area of Southern California, containing two predefined strike-slip fault segments, labeled AB and CD.
+The fault coordinates are given in Table~\ref{tab:fault_coords}, and the spatial domain with fault traces, sample epicenters, and one representative IM map realization is shown in Fig.~\ref{fig:hq_fault_geometry}.
+ 
+The earthquake source model is parameterized as follows.
+The epicenter of each earthquake event is located with equal probability (50\% each) on either fault segment AB or CD, and its position along the selected fault is uniformly distributed between the fault endpoints.
+Moment magnitude $M$ and hypocenter depth $d$ both follow triangular distributions:
+$M\sim\mathrm{Tri}(5.5,\,6.0,\,6.5)$ where the three parameters are the lower bound, mode, and upper bound respectively.
+A source-to-site offset is drawn from a triangular distribution on $[2,\,6]\,\text{km}$ with mode $4\,\text{km}$.
+The closest distance to the rupture plane $r_\text{rup}$ is then computed geometrically from the sampled epicenter and offset.
+The surface fault rupture length $L$ is determined by the HAZUS-MH regression for
+strike-slip faults \citep{DHS2003}:
+\begin{equation}\label{eq:hazus_rupture}
+    \log_{10}(L) = -3.55 + 0.74\,M,
+\end{equation}
+where $L$ is in kilometers.
+The rupture is centered on the randomly sampled epicenter and extends symmetrically along the fault strike.
+ 
+\begin{table}[h!]
+    \centering
+    \caption{Geographic coordinates defining the two strike-slip fault segments used in the HQ benchmark.}
+    \label{tab:fault_coords}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Node} & \textbf{Latitude ($^\circ$N)} &
+        \textbf{Longitude ($^\circ$W)} \\
+        \midrule
+        A & 34.29 & 118.39 \\
+        B & 34.26 & 118.37 \\
+        C & 34.24 & 118.36 \\
+        D & 34.27 & 118.31 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+ 
+% ------ Figure placeholder: fault geometry ------
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.72\textwidth]{Final Figures/fig11_fault_geometry.pdf}
+    \caption{Fault geometry for the seismic HQ application.
+    Fault segments AB and CD are shown as solid lines.
+    Blue dots mark 120 sample epicenters drawn from the triangular magnitude and
+    uniform-along-fault distributions.
+    Color fill shows one realization of median spectral acceleration
+    $S_a(T=0.1\,\text{s})$ with spatially correlated Gaussian intra-event
+    residuals superimposed (Eq.~\eqref{eq:gm_with_noise}).}
+    \label{fig:hq_fault_geometry}
+\end{figure}
+ 
+\subsection{Ground Motion Model with Intra-Event Residuals}
+ 
+The median spectral acceleration $S_a(T)$ at each site is computed using the
+Abrahamson--Silva (1997) attenuation model \citep{abrahamson1997empirical}.
+For a strike-slip event, the functional form is:
+\begin{equation}\label{eq:as97_form}
+    \ln S_a = f_1(M,\,r_\text{rup}),
+\end{equation}
+where $r_\text{rup}$ is the closest distance to the rupture plane and:
+\begin{equation}\label{eq:as97_f1}
+    f_1(M,r_\text{rup}) = a_1 + a_2(M-c_1) + a_{12}(8.5-M)^n
+    + \bigl[a_3 + a_{13}(M-c_1)\bigr]\ln R_\text{eff},
+\end{equation}
+with $R_\text{eff}=\sqrt{r_\text{rup}^2+c_4^2}$.
+The regression coefficients at $T=0.1\,\text{s}$ are: $c_4=5.50$, $a_1=2.160$,
+$a_2=0.512$, $a_3=-1.145$, $a_{12}=0.028$, $a_{13}=0.17$, $c_1=6.4$, $n=2$
+\citep{abrahamson1997empirical}.
+ 
+To generate realistic spatial variability in the IM maps, a zero-mean Gaussian
+intra-event residual is added in log space. The complete IM map realization is
+therefore:
+\begin{equation}\label{eq:gm_with_noise}
+    \ln S_a(\mathbf{x},\omega)
+    = f_1\bigl(M(\omega),\,r_\text{rup}(\mathbf{x},\omega)\bigr)
+    + \varepsilon(\mathbf{x},\omega),
+\end{equation}
+where $\mathbf{x}=(x_1,x_2)$ is a spatial grid point and
+$\varepsilon(\mathbf{x},\omega)$ is the correlated Gaussian intra-event residual.
+
+In the code, the residual covariance is assembled directly on the spatial grid.
+Following the Jayaram--Baker correlation model, the correlation between two sites is
+defined as
+\begin{equation}\label{eq:residual_correlation}
+    \rho(h)=\exp\!\left(-\frac{3h}{b_\varepsilon}\right),
+\end{equation}
+where $h=\|\mathbf{x}-\mathbf{x}'\|$, $b_\varepsilon=8.5$ km, and
+$\sigma_\varepsilon=0.60$. The covariance matrix is therefore
+$C_{ij}=\sigma_\varepsilon^2\rho(h_{ij})$. A small diagonal jitter is added for
+numerical stability, and the matrix is factorized using Cholesky decomposition.
+Residual samples are then generated as
+\[
+    \varepsilon = LZ,
+\]
+where $L$ is the Cholesky factor of $C$ and $Z$ is a matrix of independent standard
+normal variates. This is numerically equivalent to sampling a spatially correlated
+Gaussian residual field with the prescribed covariance.
+
+The final intensity map is obtained by exponentiating the log-space field,
+\[
+    S_a(\mathbf{x},\omega)=\exp\!\left(\ln S_a(\mathbf{x},\omega)\right).
+\]
+Thus, the seismic application produces spatially correlated lognormal
+spectral-acceleration maps. The event-specific median attenuation field introduces
+large-scale nonstationarity across the region, while the correlated intra-event
+residual controls the local spatial dependence.
+ 
+\subsection{HQ Application and Results}
+ 
+The FQ-IDCVT algorithm (Section~\ref{sec:fqidcvt}) is applied to $N_\text{sim}=100\times N$ realizations of the IM map field for quantizer sizes $N=50$ and $N=200$.
+For probability mass estimation, a larger independent set of $N_{p,\text{sim}}=10\times N_\text{sim}=1{,}000\times N$ maps is generated.
+The output is a set of $N$ representative IM maps (quanta) with associated probability masses $\{p_i\}_{i=1}^{N}$ satisfying $\sum_i p_i=1$.
+
+
+ 
+\subsubsection{Marginal Exceedance Maps}
+ 
+Fig.~\ref{fig:hq_exceedance} shows the marginal exceedance probability maps
+$P[S_a(T=0.1\,\text{s})>s_0]$ from the HQ quantizer for three thresholds
+$s_0\in\{0.2,\,0.4,\,0.6\}\,\text{g}$ (top row), together with a spatial-correlation diagnostic (bottom row) comparing the quantizer's reproduced correlation structure against the target Jayaram--Baker decay model of Eq.~\eqref{eq:residual_correlation}.
+The exceedance surfaces show the two distinct high-hazard lobes associated with faults AB and CD, with exceedance probability decreasing smoothly with distance from each fault. 
+The bottom-row correlation error remains within a $\pm 0.02$ band across the full range of separation distances tested, confirming that the target spatial correlation model is accurately reproduced by the quantizer.
+A direct comparison of HQ exceedance maps against the exact MCS reference at
+$N=50$ and $N=200$ is provided separately in Table~\ref{tab:seismic_comparison} and Fig.~\ref{fig:hq_quanta}.
+ 
+Fig.~\ref{fig:hq_quanta} shows three representative IM maps: one random MCS
+realization and the nearest quantum from the $N=50$ and $N=200$ quantizers.
+As $N$ increases, the quanta more closely resemble individual realizations of the
+random field, capturing finer spatial detail and more extreme local intensities.
+This behavior is consistent with the general theory of FQ: larger quantizers provide
+more representative quanta that are spatially closer to the realizations they
+represent.
+ 
+% ------ Figure: exceedance maps ------
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Figures_updated_20260701/fig12_exceedance_correlation_latest.pdf}
+    \caption{Seismic-HQ diagnostic figure combining marginal exceedance behavior with spatial-correlation diagnostics. The top row shows exceedance probability surfaces for three thresholds; the bottom row shows the target Jayaram--Baker correlation decay, quantizer correlation error, and the target covariance matrix.}
+    \label{fig:hq_exceedance}
+\end{figure}
+ 
+% ------ Figure placeholder: sample IM maps ------
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig13_sample_im_maps.pdf}
+    \caption{Representative seismic IM maps of $S_a(T=0.1\,\text{s})$.
+    (a)~One random realization from the $N_\text{sim}=2{,}000$ MCS ensemble.
+    (b)~Nearest quantum in the $N=50$ quantizer.
+    (c)~Nearest quantum in the $N=200$ quantizer.
+    Larger $N$ yields quanta that more closely resemble individual realizations.}
+    \label{fig:hq_quanta}
+\end{figure}
+ 
+\subsubsection{Autocorrelation Accuracy}
+ 
+Fig.~\ref{fig:hq_acf} quantifies the autocorrelation accuracy of the HQ quantizer.
+Panel~(a) plots the normalized autocorrelation function of $S_a$ along the stripe
+$x_2=15\,\text{km}$ for exact MCS and both quantizer sizes.
+Panel~(b) shows the pointwise error relative to MCS.
+Both quantizers stay well within the $\pm 0.02$ reference band across the full
+spatial lag range, confirming that the second-order statistics of the random field
+are accurately preserved by FQ-IDCVT even at moderate $N$.
+ 
+This level of ACF accuracy is significant for structural risk assessment: the
+spatial correlation of IM maps governs the probability of simultaneous exceedance
+at multiple sites, which in turn drives the network-level failure probability.
+A quantizer that reproduces the ACF to within $\pm 0.02$ will produce network
+reliability estimates that are very close to those obtained from the full MCS
+ensemble, while requiring only $N/N_\text{sim}$ of the structural evaluations.
+Table~\ref{tab:seismic_comparison} refers to the independent reference ensemble used for validation and differs from the $N_\text{sim}=100\times N$ ensemble used to construct the quantizer; similarly, the single realization shown in Fig.~\ref{fig:hq_quanta} is drawn from a smaller illustrative ensemble used only for visualization.
+
+Table \ref{tab:seismic_comparison} restricts the quantitative seismic-application comparison to the
+CVT-achieving methods (LX, LE, LK) plus one representative scalable (MB) and
+one continuation-enhanced (MR-FQ) method, selected to span the accuracy
+categories established in the first benchmark; Figs.~\ref{fig:hq_acf}--\ref{fig:hq_im_methods} provide
+visual/qualitative confirmation for the full 18-method set.
+ 
+% ------ Figure : ACF ------
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{old figures/Figures/fig14_autocorrelation.pdf}
+    \caption{Autocorrelation accuracy of the HQ quantizer along the stripe
+    $x_2=15\,\text{km}$.
+    (a)~Normalized autocorrelation function of $S_a(T=0.1\,\text{s})$: exact MCS
+    (solid black), HQ $N=50$ (dashed blue), HQ $N=200$ (dotted red).
+    (b)~Pointwise error (HQ minus exact); shaded band marks $\pm 0.02$. Better agreement indicates more accurate preservation of the spatial dependence structure.}
+    \label{fig:hq_acf}
+\end{figure}
+
+\begin{table}[h!]
+    \centering
+    \caption{Seismic HQ application: algorithm comparison for the methods evaluated
+    in the seismic workflow at $N=200$, $R=1{,}116$ sites, $N_\text{MCS}=12{,}000$. RD is relative distortion vs.\ LX; ``Var.\ cap.'' is
+    the fraction of full-field variance retained by the quanta. The full 18-method
+    comparison is reported for the first benchmark application in
+    Tables~\ref{tab:mean_times}--\ref{tab:tradeoff}.}
+    \label{tab:seismic_comparison}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{lrrrrrr}
+        \toprule
+        \textbf{Method} & \textbf{RD vs LX (\%)} & \textbf{Lloyd iters} &
+        \textbf{Empty quanta} & \textbf{Var.\ cap.} &
+        \textbf{Max exc.\ err} & \textbf{Cov-patt.\ $r$} \\
+        \midrule
+        LX    & $+0.00$ & 42 & 7  & 27.5\% & 0.213 & 0.807 \\
+        LE    & $-0.05$ & 34 & 0  & 27.4\% & 0.218 & 0.812 \\
+        LK    & $+0.01$ & 32 & 0  & 27.5\% & 0.220 & 0.821 \\
+        MB    & $+2.82$ & 4  & 87 & 25.5\% & 0.227 & 0.787 \\
+        MR-FQ & $-0.13$ & 5  & 0  & 27.8\% & 0.221 & 0.816 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{table}[h!]
+    \centering
+    \caption{Seismic HQ application: sensitivity to quantizer size $N$ (LK engine, $R=1{,}116$ sites). This table checks the second-application quantizer-size effect separately from the 18-method first-benchmark comparison.}
+    \label{tab:seismic_nsens}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{rrrr}
+        \toprule
+        $N$ & \textbf{Var.\ captured} & \textbf{Max exc.\ err} &
+        \textbf{Cov-pattern $r$} \\
+        \midrule
+        50  & 24.8\% & 0.258 & 0.771 \\
+        100 & 26.1\% & 0.236 & 0.807 \\
+        200 & 27.5\% & 0.220 & 0.821 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{Additional HQ Method Diagnostics}
+
+To complement the first-application 18-method benchmark, Fig.~\ref{fig:hq_runtime_methods} compares the runtime of all 18 methods in the HQ application using a common simulated seismic ensemble. Figs.~\ref{fig:hq_acf_methods} --\ref{fig:hq_im_methods} provide visual diagnostics for spatial-correlation preservation, exceedance-probability error, and representative IM-map structure.
+These plots are intended as application-level checks for the same 18-method algorithm set used in the first benchmark application.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.78\textwidth]{Final Figures/fig16_hq_runtime_all18_methods_updated.pdf}
+    \caption{Runtime comparison for the HQ benchmark. The continuation-enhanced and projection-based methods provide the largest computational savings while maintaining competitive accuracy.}
+    \label{fig:hq_runtime_methods}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=1.2\textwidth]{Final Figures/fig17_hq_acf_all18_methods_updated.pdf}
+    \caption{Comparison of spatial correlation preservation for the 18 clustering algorithms in the seismic HQ application. Better agreement with the reference correlation indicates more accurate preservation of the spatial dependence structure of the hazard field.}
+    \label{fig:hq_acf_methods}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig18_hq_exceedance_error_all18_methods.pdf}
+    \caption{Exceedance-probability error maps for all 18 HQ methods, reported
+    as HQ minus Monte Carlo. Smaller-magnitude fields indicate closer agreement with
+    the reference Monte Carlo exceedance surface.}
+    \label{fig:hq_exceedance_error_methods}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{Final Figures/fig19_hq_representative_im_all18_methods.pdf}
+    \caption{Representative intensity-measure maps for all 18 HQ methods.
+    The panels provide a visual comparison of the scenario maps/quanta produced by
+    the full algorithm set against a representative Monte Carlo realization.}
+    \label{fig:hq_im_methods}
+\end{figure}
+ 
+ 
+% ============================================================
+\section{Practical Guidelines for Algorithm Selection}
+\label{sec:guidelines}
+% ============================================================
+ 
+Based on the benchmarking results and the composite trade-off analysis, this section
+provides practical recommendations for algorithm selection in FQ and HQ applications.
+The guidelines in Table~\ref{tab:guidelines} are organized by use case and are
+supplemented by the discussion below.
+ 
+\begin{table}[h!]
+    \centering
+    \caption{Practical guidelines for algorithm selection in FQ-IDCVT and HQ
+    applications.}
+    \label{tab:guidelines}
+    \renewcommand{\arraystretch}{1.35}
+    \begin{tabular}{p{3.6cm}p{2.8cm}p{6.6cm}}
+        \toprule
+        \textbf{Use case} & \textbf{Recommended} & \textbf{Rationale} \\
+        \midrule
+        Small problem ($R\leq 512$, $N_\text{sim}\leq 1{,}000$) &
+            LX or LK &
+            Full CVT accuracy is guaranteed; wall-clock cost is acceptable
+            ($<0.1\,\text{s}$ per run). \\
+        Moderate problem ($512<R\leq 2048$) &
+            LK or LE &
+            LK provides the same CVT quality as LX with fewer iterations and
+            better initialization stability; LE offers triangle-inequality
+            acceleration at no accuracy cost. \\
+        High-resolution ($R>2048$) &
+            Ultra-Fast CVT or RP-ANN-FQ &
+            Runtime is nearly independent of resolution $R$, giving up to ~3× speedup over LX at $R = 16,384$ and increasingly large gains beyond the tested range; near-CVT distortion quality. \\
+        CVT required, high $R$ &
+            CE-LE or LK &
+            CE-LE is fastest in the timing comparison; LK remains a robust
+            default when continuation infrastructure is unavailable. LX is acceptable
+            when speed is secondary and maximum reproducibility is needed. \\
+        Approximate solution acceptable, time-critical &
+            KN or ANN-FQ &
+            KN is the fastest at every resolution; ANN-FQ provides lower
+            distortion than KN at modest additional cost. \\
+        Batch or streaming data &
+            MB &
+            Mini-batch updates avoid loading the full realization set into
+            memory and can process data in chunks. \\
+        Exploration or prototyping &
+            KM (k-means++) &
+            Simple to implement; good accuracy for moderate problems;
+            widely available in standard libraries. \\
+        Avoid in all cases &
+            HT, EM/GMM &
+            Slowest methods at every resolution tested; no accuracy advantage
+            over simpler alternatives justifies their computational cost
+            in FQ applications. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+ 
+Several additional considerations are important for practitioners.
+ 
+\textit{On the CVT requirement.}
+The strict CVT property is necessary for the mean-square optimality guarantee of
+FQ-IDCVT.
+In applications where this guarantee must be formally invoked---for instance, in
+risk assessments where the optimality of the scenario set must be documented for
+regulatory or insurance purposes---only LX, LE, or LK should be used.
+ANN-based and non-CVT methods introduce a controllable but non-zero approximation
+error that cannot be bounded a priori without problem-specific analysis.
+ 
+\textit{On resolution scaling.}
+At $R > 1024$, the computational savings from using KN instead of LX are
+approximately one order of magnitude (8--12$\times$ based on Table \ref{tab:mean_times}), making
+KN, RP-ANN-FQ, and Ultra-Fast CVT the only practical choices for
+high-resolution regional HQ analyses.
+For continental-scale analyses at $10\,\text{km}\times 10\,\text{km}$ resolution
+(where $R\approx 10^6$ spatial grid points), even LK becomes impractical, and
+Ultra-Fast CVT or RP-ANN-FQ are the only viable options.
+ 
+\textit{On correlation structure sensitivity.}
+The benchmark results in this paper are based on the single SDF defined in Eq.~\eqref{eq:sdf_final}. 
+Evaluating robustness across SDFs with substantially different frequency content and correlation lengths may change the results and that is left to future work.
+ 
+\textit{On the number of quanta.}
+The composite trade-off results in Table~\ref{tab:tradeoff} were obtained at $N=50$.
+At larger $N$, the per-iteration cost of CVT-achieving methods increases linearly
+with $N$, while the per-query cost of ANN methods scales as $\mathcal{O}(\log N)$.
+This means that ANN-FQ and KD-ANN-FQ become relatively more competitive at larger
+$N$, while the advantage of KN (which also scales linearly with $N$) remains
+constant.
+Practitioners with large quantizer sizes ($N>200$) should consider re-evaluating
+the composite scores at their specific $N$.
+ 
+\textit{Connection to operational workflows.}
+For emergency management applications where scenarios must be updated in near-real
+time as new seismic data becomes available, KN is the recommended choice: its
+single-pass structure requires no iterations and produces results in milliseconds
+even at moderate resolution.
+For offline regional risk studies where accuracy is paramount and computational
+time is measured in hours rather than seconds, LK with a large $N_\text{sim}$ is
+the recommended choice, as it provides the CVT guarantee with lower initialization
+variability than LX.
+ 
+ 
+% ============================================================
+\section{Conclusions}
+\label{sec:conclusions}
+% ============================================================
+ 
+This paper presented a comprehensive evaluation of eighteen clustering algorithm
+configurations as drop-in replacements or accelerators for the Lloyd loop in
+Functional Quantization by Infinite-Dimensional Centroidal Voronoi Tessellation
+(FQ-IDCVT), with application to seismic Hazard Quantization (HQ).
+
+Algorithms were assessed across two complementary test beds: a controlled 1D
+stationary Gaussian sample ensemble and interpolated
+across multiple resolution levels ($R=128$ to $16{,}384$), and a seismic
+ground-motion application with two strike-slip fault segments and the
+Abrahamson--Silva (1997) attenuation model plus a spatially correlated Gaussian
+intra-event residual in log space.
+
+The following conclusions are drawn.
+ 
+\textit{Algorithm choice is a prerequisite for computational feasibility in
+high-resolution FQ and HQ analyses, not a secondary implementation detail.}
+The runtime difference between the fastest and slowest algorithms tested spans
+nearly two orders of magnitude at high resolution, with Ultra-Fast CVT and KN at
+one extreme and EM/GMM at the other.
+For high-resolution regional analyses where the discretization resolution $R$ may
+reach $10^3$ to $10^4$, the standard Lloyd exhaustive-search algorithm (LX) quickly
+becomes impractical, and selecting an appropriate alternative is necessary before
+any other design decision.
+For values of $R$ greater than 1024, the computing time is approximately one
+order of magnitude faster with KN compared to LX.
+ 
+\textit{Among CVT-achieving iterative methods, LK is the recommended default.}
+LK's KN-based initialization provides a well-distributed starting point that
+consistently reduces the number of Lloyd iterations required to reach convergence
+relative to both LX and LE while delivering identical distortion.
+The advantage in iteration count is particularly significant when $N_\text{sim}$ is large, as reflected in the timing and iteration trends.
+LE offers a modest speed advantage over LX at $R\geq 4096$ through triangle-inequality
+pruning, but the two are essentially equivalent at lower resolutions because computing
+distances takes about the same effort as establishing the triangle inequalities.
+The LE algorithm is the most accurate alternative to LX in terms of CVT quality,
+being approximately 5-12\% faster than LX and roughly an order of magnitude slower than KN.
+ 
+\textit{KN achieves the best composite time--quality trade-off of all
+algorithms tested}, with a score of 0.003, followed closely by the continuation-enhanced
+CE-LE method (0.144) among methods that also achieve full CVT.
+By combining continuation warm-starts, random-projection dimensionality reduction,
+and adaptive early stopping, Ultra-Fast CVT achieves near-CVT distortion accuracy
+with wall-clock time that is nearly independent of discretization resolution---a
+property confirmed both analytically and empirically across the full resolution range
+tested.
+This $R$-independence is the critical property that enables Ultra-Fast CVT to
+dominate the time--quality Pareto frontier at high resolutions while remaining
+competitive at low resolutions.
+ 
+\textit{KN is the fastest single-pass method} at every resolution level, with mean
+times ranging from $0.006\,\text{s}$ at $R=128$ to $0.076\,\text{s}$ at
+$R=16{,}384$.
+When approximate solutions are acceptable and speed is critical---for example, in
+real-time operational settings---KN and RP-ANN-FQ are the recommended alternatives,
+operating substantially faster than LX at high resolutions while incurring only
+modest distortion penalties.
+ 
+\textit{Counterintuitively, ANN-FQ and KD-ANN-FQ are among the slowest methods
+despite their low per-query complexity.}
+This result arises because the fixed overhead of constructing the Ball tree / KD-tree dominates the single-pass query cost at these resolutions, and — as noted in the KD-ANN-FQ discussion — tree-based pruning degrades sharply in high-dimensional spaces, so traversal cost approaches that of exhaustive search even though only one pass is performed.
+The tree-construction overhead dominates the total cost at high resolution, making
+these methods slower than simple exhaustive LX.
+The lesson is that ANN data structures provide the greatest speed benefit in
+single-pass methods like KN, not in full iterative CVT algorithms.
+ 
+\textit{HT and EM/GMM should be avoided for high-dimensional FQ problems.}
+HT has the largest computing time for large sample sets and produces the highest
+distortion among all algorithms tested.
+EM/GMM is the slowest algorithm at resolutions above $R=512$, due to the
+$\mathcal{O}(R^3)$ covariance computation that dominates its per-iteration cost.
+Neither method offers any accuracy advantage over simpler alternatives, and both
+incur computational costs that are prohibitive at the resolutions encountered in
+regional hazard analysis.
+ 
+\textit{The seismic HQ application confirms that FQ-IDCVT accurately reproduces
+both marginal exceedance probabilities and spatial autocorrelation in a realistic
+two-dimensional setting.}
+At $N=50$, the spatial structure of exceedance contours---including the two distinct
+high-hazard lobes associated with the two strike-slip fault segments---is faithfully
+reproduced.
+At $N=200$, marginal exceedance maps agree closely with exact MCS at all three
+intensity thresholds tested.
+Both quantizer sizes maintain autocorrelation errors within $\pm 0.02$ across the
+full spatial lag range, confirming that the second-order spatial statistics of the
+IM field are preserved accurately by the FQ-IDCVT quantizer.
+
+These findings significantly improve the practicality of Hazard Quantization for large regional probabilistic analyses by providing clear guidance on selecting computationally efficient clustering strategies without compromising probabilistic fidelity.
+Taken together, the computational benchmarking results, the composite trade-off
+analysis, and the seismic HQ validation provide a complete practical guide for
+applying FQ-IDCVT across problem scales and accuracy requirements.
+The practical selection guidelines in Table~\ref{tab:guidelines} enable
+practitioners---from emergency managers requiring real-time scenario identification
+to regional loss modelers conducting large-scale offline analyses---to match
+algorithm complexity to their available resources without sacrificing the
+probabilistic rigor that the HQ framework demands.
+Future work will extend this evaluation to three-dimensional random fields and to
+multi-hazard scenarios involving correlated seismic and wind events.
+
+
+\section*{Acknowledgements}
+
+This work was conducted as part of the activities of the Center for Catastrophe Modeling and Resilience at Lehigh University.
+
+\section*{Data Availability Statement}
+
+Code and data used to generate the results in this study are available at [GitHub DOI].
+
+
+
+
+\section*{Conflict of Interest}
+
+The authors declare no potential conflict of interest.
+
+
+% \subsection{Appendixes}
+
+% Appendixes can be used to record details and data that are of secondary importance or are needed to support assertions in the text. The main body of the text must contain references to all Appendixes. Any tables or figures in Appendixes should be numbered sequentially, following the numbering of these elements in the text. Appendixes must contain some text, and need to be more than just figures and/or tables. Appendixes containing forms or questionnaires should be submitted as Supplemental Materials instead.
+
+
+
+\pagebreak
+%
+% Now we start the Appendixes, with the new section name, "Appendix", and a 
+%  new counter, "I", "II", etc.
+\appendix
+%
+% And now for some pretty impressive notation.  In this example, I have used
+%   the tabular environment to line up the columns in ASCE style.
+%   Note that this and all Appendixes (except the references) start with 
+%   the \section command
+%
+
+% Here's the list of references:
+%
+% \label{section:references}
+\bibliography{ascexmpl-new}
+%
+
+\end{document}
